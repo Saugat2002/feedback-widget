@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Acme Dashboard (feedback-widget demo)</title>
+    <style>
+      body { margin: 0; font-family: Georgia, serif; background: #f7f5ef; color: #222; }
+      header { padding: 18px 32px; background: #233; color: #fff; display: flex; justify-content: space-between; }
+      main { max-width: 880px; margin: 32px auto; padding: 0 24px; }
+      .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 18px; }
+      .card b { display: block; font-size: 28px; margin-top: 6px; }
+      .bar { height: 160px; display: flex; align-items: flex-end; gap: 10px; margin-top: 28px; }
+      .bar div { flex: 1; background: linear-gradient(#5b8, #396); border-radius: 6px 6px 0 0; }
+      p.long { line-height: 1.7; }
+    </style>
+  </head>
+  <body>
+    <header><strong>Acme Dashboard</strong><span>Demo</span></header>
+    <main>
+      <h1>This month</h1>
+      <div class="cards">
+        <div class="card">Signups<b>1,284</b></div>
+        <div class="card">Revenue<b>$42,310</b></div>
+        <div class="card">Churn<b>2.1%</b></div>
+      </div>
+      <div class="bar">
+        <div style="height: 40%"></div><div style="height: 65%"></div><div style="height: 50%"></div>
+        <div style="height: 90%"></div><div style="height: 72%"></div><div style="height: 30%"></div>
+      </div>
+      <p class="long">A plain page to try the widget on: press <em>Feedback</em> at the bottom right,
+        write a note, add a screenshot, snip it and draw on it, then send. The demo server saves
+        what it gets to <code>demo/out/</code>.</p>
+    </main>
+    <script src="/feedback-widget.iife.js" data-endpoint="/api/feedback" data-ask-email async></script>
+  </body>
+</html>

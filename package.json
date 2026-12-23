@@ -1,0 +1,76 @@
+{
+  "name": "feedback-widget",
+  "version": "0.1.0",
+  "description": "A feedback button for any website: the user writes a note, snips and draws on a screenshot of the page, and it lands in your Slack channel.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saugat2002/feedback-widget.git"
+  },
+  "keywords": [
+    "feedback",
+    "widget",
+    "screenshot",
+    "annotate",
+    "slack",
+    "web-component",
+    "react"
+  ],
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/feedback-widget.iife.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "unpkg": "./dist/feedback-widget.iife.js",
+  "jsdelivr": "./dist/feedback-widget.iife.js",
+  "scripts": {
+    "build": "tsup && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "demo": "npm run build && node demo/server.mjs",
+    "demo:react": "npm run build && esbuild demo/react/app.tsx --bundle --format=esm --jsx=automatic --outfile=demo/out/react-app.js && node demo/server.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "modern-screenshot": "^4.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsup": "^9.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
