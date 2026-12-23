@@ -174,7 +174,10 @@ The token never appears in a URL. The relay stores and logs nothing.
    `redirect_urls`.
 2. Turn on **Manage Distribution**, then **Activate Public Distribution**, if other
    workspaces will install it.
-3. Run the relay with `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `RELAY_URL`.
+3. Run the relay. On Cloudflare Workers (free), from `relay/`, run `npx wrangler deploy`,
+   then `npx wrangler secret put SLACK_CLIENT_ID` and `npx wrangler secret put
+   SLACK_CLIENT_SECRET`. Its redirect URL is `https://<worker>/slack/callback`. To use
+   any Node host instead, run `relay/server.mjs`.
 4. Point `init` at it with `FEEDBACK_WIDGET_SLACK_CLIENT_ID` and
    `FEEDBACK_WIDGET_RELAY_URL`.
 

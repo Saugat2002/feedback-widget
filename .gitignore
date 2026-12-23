@@ -4,3 +4,5 @@ demo/out/
 *.log
 .DS_Store
 .env
+.dev.vars
+.wrangler/
