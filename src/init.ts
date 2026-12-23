@@ -90,9 +90,13 @@ export async function init(options: InitOptions): Promise<InitResult> {
     }).then((r) => r.json() as Promise<{ ok: boolean; error?: string }>);
   const joined = await slack("conversations.join", { channel: install.channelId });
   if (!joined.ok && joined.error !== "already_in_channel") {
+    // Private channels can't be joined by a bot; someone has to invite it once.
+    const me = (await slack("auth.test", {})) as { ok: boolean; user?: string };
+    const bot = me.ok && me.user ? `@${me.user}` : "the app";
     log(
-      `Note: the bot couldn't join ${channel} itself (${joined.error}). ` +
-        `If it's a private channel, type /invite @<your app> in it once.`,
+      `\nAction needed: ${channel} is private, so the bot can't join it by itself.\n` +
+        `  In Slack, open ${channel} and send:  /invite ${bot}\n` +
+        `  Feedback can't be posted there until you do.`,
     );
   }
 

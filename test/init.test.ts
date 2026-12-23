@@ -43,6 +43,7 @@ function world(opts: { deny?: boolean; joinError?: string } = {}) {
       });
     }
     if (method === "conversations.join" && opts.joinError) return Response.json({ ok: false, error: opts.joinError });
+    if (method === "auth.test") return Response.json({ ok: true, user: "feedback" });
     return Response.json({ ok: true });
   };
   const relay = createSlackRelay({
@@ -131,9 +132,9 @@ describe("npx feedback-widget init", () => {
       log: (l) => lines.push(l),
       confirm: async () => false,
     });
-    expect(w.slackCalls.map((c) => c.method)).toEqual(["oauth.v2.access", "conversations.join"]);
+    expect(w.slackCalls.map((c) => c.method)).toEqual(["oauth.v2.access", "conversations.join", "auth.test"]);
     expect(await readFile(join(cwd, ".env"), "utf8")).toBe("SLACK_BOT_TOKEN=xoxb-new\nSLACK_CHANNEL_ID=CFEED\n");
-    expect(lines.join("\n")).toMatch(/\/invite/);
+    expect(lines.join("\n")).toContain("/invite @feedback");
     expect(lines.join("\n")).toMatch(/toNodeHandler\(createFeedbackHandler\(\)\)/);
   });
 

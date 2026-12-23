@@ -219,7 +219,13 @@ export async function postToSlack(
   const call = async (method: string, init: RequestInit) => {
     const res = await send(`${SLACK}/${method}`, { method: "POST", ...init, headers: { ...auth, ...init.headers } });
     const data = (await res.json()) as { ok: boolean; error?: string } & Record<string, unknown>;
-    if (!data.ok) throw new Error(`Slack ${method}: ${data.error ?? res.status}`);
+    if (!data.ok) {
+      const hint =
+        data.error === "channel_not_found" || data.error === "not_in_channel"
+          ? " (the bot isn't in that channel: for a private channel, type /invite @<bot name> in it)"
+          : "";
+      throw new Error(`Slack ${method}: ${data.error ?? res.status}${hint}`);
+    }
     return data;
   };
 

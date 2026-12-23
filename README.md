@@ -33,6 +33,9 @@ import { FeedbackWidget } from "feedback-widget/react";
 
 That's it. Feedback, with the screenshot, now lands in your channel.
 
+**Private channel?** A bot can't add itself to a private channel. `init` tells you when this
+happens: open the channel in Slack and send `/invite @Feedback` once.
+
 ## How it fits together
 
 ```
