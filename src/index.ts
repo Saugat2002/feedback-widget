@@ -18,8 +18,11 @@ export type WidgetOptions = {
   askEmail?: boolean;
   /** Sent with each feedback (`extra`, as JSON): user id, app version, … */
   extra?: Record<string, unknown>;
-  /** Added to the POST, e.g. an auth header. */
+  /** Added to the POST, e.g. an auth header, or `X-Requested-With` for a backend that
+   * wants it (Django apps often do). */
   headers?: Record<string, string>;
+  /** "include" sends cookies to a backend on another domain. Default "same-origin". */
+  credentials?: RequestCredentials;
 };
 
 /** Defines `<feedback-widget>` (once). Done on import; call it again after a reset. */
@@ -38,6 +41,7 @@ export function mount(options: WidgetOptions = {}, parent: HTMLElement = documen
   if (options.title) el.setAttribute("title-text", options.title);
   if (options.position) el.setAttribute("position", options.position);
   if (options.askEmail) el.setAttribute("ask-email", "");
+  if (options.credentials) el.setAttribute("credentials", options.credentials);
   if (options.extra) el.extra = options.extra;
   if (options.headers) el.headers = options.headers;
   parent.appendChild(el);

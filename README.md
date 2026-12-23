@@ -64,6 +64,44 @@ app.post("/api/feedback", toNodeHandler(createFeedbackHandler()));
 By default it reads `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID`. You can also pass them yourself:
 `createFeedbackHandler({ slack: { token, channel } })`.
 
+## Your own backend (any language)
+
+The widget doesn't need this package's server. Point it at any endpoint, such as Django,
+Rails, Laravel, Go or FastAPI. Your backend then saves the feedback (and the screenshot,
+for example in S3) wherever you like, and posts it to Slack if you want:
+
+```tsx
+<FeedbackWidget
+  endpoint="https://api.example.com/feedback" // or "/api/feedback" behind your proxy
+  credentials="include" // send your sign-in cookies to another domain
+  headers={{ "X-Requested-With": "XMLHttpRequest" }} // whatever your API expects
+/>
+```
+
+The widget sends `POST <endpoint>` as `multipart/form-data`:
+
+| Field | Always | What it is |
+| --- | --- | --- |
+| `message` | yes | what the user wrote |
+| `page` | yes | the page's address, without the query or hash |
+| `title` | yes | the page's title |
+| `userAgent` | yes | the browser |
+| `viewport` | yes | the window size, e.g. `1280x800` |
+| `email` | no | only with `askEmail`; typed by the user, so don't trust it for identity |
+| `extra` | no | your `extra` option, as a JSON string |
+| `screenshot` | no | the snipped, marked-up image (PNG); check its bytes, not its name |
+
+**Success:** any 2xx answer. The widget closes and says thanks.
+
+**Failure:** any other status. The widget shows a message from the JSON body: `error`,
+`detail`, `message`, or the first `{ field: ["…"] }` message (Django REST framework's
+shape). A 401 or 403 that only says "not signed in" becomes "Please sign in to send
+feedback." A 429 becomes "Too many messages…".
+
+**Another domain:** with `credentials: "include"`, your API must answer CORS with
+`Access-Control-Allow-Origin: <your site>` (not `*`) and
+`Access-Control-Allow-Credentials: true`.
+
 ## Setting up Slack by hand (no `init`)
 
 1. At https://api.slack.com/apps choose **Create New App**, then **From an app manifest**,
@@ -105,13 +143,14 @@ or the element directly, after `import "@saugat2002/feedback-widget"`:
 
 | Option (`mount` / React) | Attribute | |
 | --- | --- | --- |
-| `endpoint` | `endpoint` | Your server route. Default `/api/feedback`. |
+| `endpoint` | `endpoint` | Your server route, or any backend URL ([Your own backend](#your-own-backend-any-language)). Default `/api/feedback`. |
 | `label` | `label` | The button's text. Default "Feedback". |
 | `title` | `title-text` | The form's heading. Default "Send feedback". |
 | `position` | `position` | `bottom-right` (default) or `bottom-left`. |
 | `askEmail` | `ask-email` | Show an optional email field. |
 | `extra` | `el.extra = {...}` | Sent with each message, shown in Slack (user id, app version, …). |
 | `headers` | `el.headers = {...}` | Added to the POST, e.g. an auth header. |
+| `credentials` | `credentials` | `same-origin` (default), or `include` to send cookies to a backend on another domain. |
 
 Events: `feedback-sent` (`detail: { message, screenshot }`) and `feedback-error`.
 Methods: `el.open()`, `el.close()`.

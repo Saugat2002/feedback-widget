@@ -1,6 +1,6 @@
 /** The one-file build for a <script> tag. It adds the widget itself, posting to
  * `data-endpoint` (default /api/feedback), with optional data-label, data-title,
- * data-position and data-ask-email. With `data-manual` it adds nothing: call
+ * data-position, data-ask-email and data-credentials. With `data-manual` it adds nothing: call
  * `FeedbackWidget.mount({...})` yourself. */
 
 import { mount, register } from "./index";
@@ -17,6 +17,7 @@ if (data && !("manual" in data)) {
       title: data.title,
       position: data.position === "bottom-left" ? "bottom-left" : undefined,
       askEmail: "askEmail" in data,
+      credentials: data.credentials as RequestCredentials | undefined,
     });
   if (document.body) start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });

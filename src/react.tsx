@@ -18,6 +18,7 @@ export function FeedbackWidget({
   askEmail,
   extra,
   headers,
+  credentials,
   onSent,
   onError,
 }: FeedbackWidgetProps) {
@@ -62,6 +63,7 @@ export function FeedbackWidget({
       title-text={title}
       position={position}
       ask-email={askEmail ? "" : undefined}
+      credentials={credentials}
     />
   );
 }
@@ -78,6 +80,7 @@ declare module "react" {
         "title-text"?: string;
         position?: string;
         "ask-email"?: string;
+        credentials?: string;
       };
     }
   }

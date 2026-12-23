@@ -4,6 +4,7 @@
 
 import { editScreenshot } from "./editor";
 import { STYLES } from "./styles";
+import { errorText } from "./errors";
 
 /** What the widget sends, as `multipart/form-data` fields. */
 export type FeedbackFields = {
@@ -59,6 +60,17 @@ export class FeedbackWidgetElement extends Base {
   // React 19 sets props that exist on the element as properties, so this needs a setter.
   set endpoint(value: string) {
     this.setAttribute("endpoint", value);
+  }
+
+  /** Cookies on the POST: "same-origin" (default), or "include" for a backend on another
+   * domain that signs users in with cookies (it must allow this origin with credentials). */
+  get credentials(): RequestCredentials {
+    const v = this.getAttribute("credentials");
+    return v === "include" || v === "omit" ? v : "same-origin";
+  }
+
+  set credentials(value: RequestCredentials) {
+    this.setAttribute("credentials", value);
   }
 
   /** Opens the form, as if the button was pressed. */
@@ -249,11 +261,13 @@ export class FeedbackWidgetElement extends Base {
     submit.textContent = "Sending…";
     this.#error(null);
     try {
-      const res = await fetch(this.endpoint, { method: "POST", body, headers: this.headers });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(data?.error || `The server answered ${res.status}.`);
-      }
+      const res = await fetch(this.endpoint, {
+        method: "POST",
+        body,
+        headers: this.headers,
+        credentials: this.credentials,
+      });
+      if (!res.ok) throw new Error(errorText(await res.json().catch(() => null), res.status));
       const detail: FeedbackSentDetail = { message, screenshot: !!this.#shot };
       form.reset();
       this.#setShot(null);
