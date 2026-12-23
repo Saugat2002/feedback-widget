@@ -2,7 +2,9 @@
  * channel (a Slack app's bot token stays here, never in the browser) and/or your own
  * `onFeedback`. A Fetch-API handler, `(Request) => Promise<Response>`, for Next.js route
  * handlers, Hono, Bun, Deno, Cloudflare Workers; `toNodeHandler` adapts it to Express and
- * node:http. Nothing is sent anywhere unless `slack` or `onFeedback` is given. */
+ * node:http. Nothing is sent anywhere unless `slack`, `saveScreenshot` or `onFeedback` is
+ * given. Screenshots can also be kept in your own storage: `s3Screenshots()` from
+ * "@saugat2002/feedback-widget/s3" (S3, R2, MinIO), or any function of your own. */
 
 export type Feedback = {
   message: string;
@@ -14,6 +16,8 @@ export type Feedback = {
   /** The widget's `extra`, parsed; null when absent or not JSON. */
   extra: Record<string, unknown> | null;
   screenshot: { bytes: Uint8Array<ArrayBuffer>; type: "image/png" | "image/jpeg" | "image/webp" } | null;
+  /** Where `saveScreenshot` put the screenshot (a link or an s3:// location); null otherwise. */
+  screenshotUrl: string | null;
   /** When the server received it. */
   receivedAt: Date;
 };
@@ -29,6 +33,13 @@ export type FeedbackHandlerOptions = {
   /** Post each feedback to this Slack channel. Default: SLACK_BOT_TOKEN and
    * SLACK_CHANNEL_ID from the environment (what `npx @saugat2002/feedback-widget init` writes). */
   slack?: SlackOptions;
+  /** Keep each screenshot in your own storage, e.g. `s3Screenshots()` from
+   * "@saugat2002/feedback-widget/s3". Return where it went (shown in Slack as
+   * `screenshotUrl`). Runs first; if it throws, nothing else happens and the user is told. */
+  saveScreenshot?: (
+    screenshot: NonNullable<Feedback["screenshot"]>,
+    feedback: Feedback,
+  ) => Promise<string | void> | string | void;
   /** Also (or instead) do your own thing with it: save it, email it, … Runs before Slack. */
   onFeedback?: (feedback: Feedback, request: Request) => void | Promise<void>;
   /** Sites allowed to send (e.g. ["https://app.example.com"]); others get 403. CORS
@@ -61,6 +72,7 @@ const SLACK = "https://slack.com/api";
 export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
   const {
     slack,
+    saveScreenshot,
     onFeedback,
     allowedOrigins,
     rateLimit = { max: 5, windowMs: 60_000 },
@@ -88,14 +100,17 @@ export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
       }
       // Read per request: env is only filled in at run time on some hosts.
       const target = slack ?? slackFromEnv();
-      if (!target && !onFeedback) {
+      if (!target && !onFeedback && !saveScreenshot) {
         console.error(
           "[feedback-widget] Slack isn't set up: set SLACK_BOT_TOKEN and SLACK_CHANNEL_ID " +
-            "(run `npx @saugat2002/feedback-widget init`), or pass `slack` or `onFeedback`.",
+            "(run `npx @saugat2002/feedback-widget init`), or pass `slack`, `saveScreenshot` or `onFeedback`.",
         );
         throw new FeedbackError("Feedback isn't set up on this site yet.", 503);
       }
       const feedback = await readFeedback(request, { maxMessageLength, maxScreenshotBytes });
+      if (saveScreenshot && feedback.screenshot) {
+        feedback.screenshotUrl = (await saveScreenshot(feedback.screenshot, feedback)) || null;
+      }
       await onFeedback?.(feedback, request);
       if (target) await postToSlack(feedback, target, formatSlackText(feedback), send);
       return reply(200, { ok: true });
@@ -171,6 +186,7 @@ export async function readFeedback(
     viewport: text("viewport", 20),
     extra,
     screenshot,
+    screenshotUrl: null,
     receivedAt: new Date(),
   };
 }
@@ -203,6 +219,7 @@ export function defaultSlackText(f: Feedback): string {
     f.viewport && `*Screen:* ${escapeSlack(f.viewport)}`,
     f.userAgent && `*Browser:* ${escapeSlack(f.userAgent)}`,
     f.extra && `*Extra:* \`${escapeSlack(JSON.stringify(f.extra))}\``,
+    f.screenshotUrl && `*Saved at:* ${escapeSlack(f.screenshotUrl)}`,
   ];
   return lines.filter(Boolean).join("\n");
 }

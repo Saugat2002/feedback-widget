@@ -1,6 +1,6 @@
 {
   "name": "@saugat2002/feedback-widget",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A feedback button for any website: the user writes a note, snips and draws on a screenshot of the page, and it lands in your Slack channel.",
   "license": "MIT",
   "type": "module",
@@ -15,7 +15,8 @@
     "annotate",
     "slack",
     "web-component",
-    "react"
+    "react",
+    "s3"
   ],
   "bin": {
     "feedback-widget": "./dist/cli.js"
@@ -40,6 +41,10 @@
       "types": "./dist/server.d.ts",
       "import": "./dist/server.js"
     },
+    "./s3": {
+      "types": "./dist/s3.d.ts",
+      "import": "./dist/s3.js"
+    },
     "./next": {
       "types": "./dist/next.d.ts",
       "import": "./dist/next.js"
@@ -63,10 +68,14 @@
     "node": ">=18.17"
   },
   "peerDependencies": {
-    "react": ">=18"
+    "react": ">=18",
+    "@aws-sdk/client-s3": ">=3"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "@aws-sdk/client-s3": {
       "optional": true
     }
   },
@@ -74,6 +83,7 @@
     "modern-screenshot": "^4.7.0"
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1196.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

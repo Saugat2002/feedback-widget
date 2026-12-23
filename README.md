@@ -124,6 +124,7 @@ Methods: `el.open()`, `el.close()`.
 ```ts
 createFeedbackHandler({
   slack: { token, channel },          // default: SLACK_BOT_TOKEN + SLACK_CHANNEL_ID
+  saveScreenshot: s3Screenshots(),    // also keep screenshots in S3 (see below)
   onFeedback: async (feedback, req) => {}, // and/or handle it yourself (save it, email it…)
   allowedOrigins: ["https://app.example.com"], // when the widget is on another site (adds CORS)
   rateLimit: { max: 5, windowMs: 60_000 },     // per client, in memory; false to turn off
@@ -145,6 +146,45 @@ When Slack fails, the visitor sees a generic error and the details go to your se
 
 The rate limit lives in memory. On serverless hosts with many instances, put your own
 limiter in front if you need a strict one.
+
+## Keeping screenshots in S3
+
+Slack keeps a copy of each screenshot. To keep them in your own bucket too (S3, or an
+S3-compatible store such as Cloudflare R2 or MinIO):
+
+```bash
+npm install @aws-sdk/client-s3
+```
+
+```ts
+// app/api/feedback/route.ts
+import { createFeedbackHandler } from "@saugat2002/feedback-widget/server";
+import { s3Screenshots } from "@saugat2002/feedback-widget/s3";
+
+export const POST = createFeedbackHandler({ saveScreenshot: s3Screenshots() });
+```
+
+| Setting | Option | Default |
+| --- | --- | --- |
+| `FEEDBACK_S3_BUCKET` | `bucket` | required |
+| `AWS_REGION` | `region` | `us-east-1` (`auto` for R2) |
+| `FEEDBACK_S3_PREFIX` | `prefix` | `feedback/` |
+| `FEEDBACK_S3_ENDPOINT` | `endpoint` | AWS (set it for R2 or MinIO) |
+| `FEEDBACK_S3_PUBLIC_URL` | `publicUrl` | none: the location is `s3://bucket/key` |
+
+- **Credentials** come from the AWS SDK's usual sources: `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY`, or an EC2, ECS or Lambda role. They stay on your server. The
+  only permission needed is `s3:PutObject` on the prefix.
+- **Objects stay private** (no public ACL), so keep the bucket private too. Each one is
+  saved as `feedback/<year>/<month>/<random id>.png`.
+- **The Slack message shows where it went** on a "Saved at" line. Use `publicUrl` to get a
+  clickable link instead, for example a CloudFront domain that requires sign-in.
+- **If the upload fails**, the visitor is asked to try again and nothing is posted to Slack.
+- **Somewhere else:** `saveScreenshot` is just a function,
+  `(screenshot, feedback) => location`. Pass your own to use other storage.
+- **Apps with their own backend** that already stores uploads (for example Django with
+  S3) don't need this. Use `onFeedback` to forward the feedback to your API instead, so the
+  file lives next to its record.
 
 ## Privacy
 

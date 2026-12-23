@@ -3,7 +3,13 @@ import { defineConfig } from "tsup";
 export default defineConfig([
   // npm: ES modules; modern-screenshot stays a dependency.
   {
-    entry: { index: "src/index.ts", server: "src/server.ts", next: "src/next.ts", relay: "src/relay.ts" },
+    entry: {
+      index: "src/index.ts",
+      server: "src/server.ts",
+      next: "src/next.ts",
+      relay: "src/relay.ts",
+      s3: "src/s3.ts", // @aws-sdk/client-s3 stays an optional peer dependency
+    },
     format: ["esm"],
     target: "es2022",
     clean: true,
