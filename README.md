@@ -10,108 +10,99 @@ it arrives in your **Slack** channel.
 - A small server handler keeps your Slack token on the server. It works with Next.js,
   Express, Hono, Bun, Deno and Workers.
 
-## How it fits together
-
-```
-browser: <feedback-widget>  --POST multipart-->  your route (feedback-widget/server)  -->  Slack
-```
-
-The widget never talks to Slack. Your server does, with a bot token that stays private.
-
-## 1. Make a Slack app
-
-1. Go to https://api.slack.com/apps and choose **Create New App**, then **From scratch**.
-2. Under **OAuth & Permissions**, add the bot scopes `chat:write` and `files:write`.
-3. Choose **Install to Workspace** and copy the **Bot User OAuth Token** (`xoxb-…`).
-4. In Slack, open the channel and invite the app with `/invite @YourApp`. Copy the
-   channel ID from the channel's details (it starts with `C`).
-
-Then set these on your server:
-
-```
-SLACK_BOT_TOKEN=xoxb-...
-SLACK_CHANNEL_ID=C0123456789
-```
-
-## 2. Add the server route
+## Quick start (Next.js)
 
 ```sh
 npm install feedback-widget
+npx feedback-widget init
 ```
 
-**Next.js** (`app/api/feedback/route.ts`):
+`init` opens **Add to Slack** in your browser. Pick the channel and press **Allow**, and it
+does the rest:
+- the bot joins the channel;
+- `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID` go into `.env.local`, which is kept out of git;
+- it adds `app/api/feedback/route.ts`.
 
-```ts
-import { createFeedbackHandler } from "feedback-widget/server";
+Then put the widget in your layout:
 
-export const POST = createFeedbackHandler({
-  slack: { token: process.env.SLACK_BOT_TOKEN!, channel: process.env.SLACK_CHANNEL_ID! },
-});
+```tsx
+import { FeedbackWidget } from "feedback-widget/react";
+
+<FeedbackWidget />;
 ```
+
+That's it. Feedback, with the screenshot, now lands in your channel.
+
+## How it fits together
+
+```
+browser: <feedback-widget>  --POST-->  /api/feedback (your server)  -->  Slack
+```
+
+The widget never talks to Slack. Your server does, with a bot token that stays private.
+That's why there is a server route: anything in the browser can be read by every visitor.
+
+## Other servers
+
+`init` writes the env file for any project. For servers other than Next.js, add the route
+yourself.
 
 **Express** (mount it before any body parser):
 
 ```ts
-import express from "express";
 import { createFeedbackHandler, toNodeHandler } from "feedback-widget/server";
 
-const app = express();
-app.post(
-  "/api/feedback",
-  toNodeHandler(
-    createFeedbackHandler({
-      slack: { token: process.env.SLACK_BOT_TOKEN!, channel: process.env.SLACK_CHANNEL_ID! },
-    }),
-  ),
-);
+app.post("/api/feedback", toNodeHandler(createFeedbackHandler()));
 ```
 
-**Hono, Bun, Deno, Cloudflare Workers**: the handler is `(Request) => Promise<Response>`.
-Pass it the request.
+**Hono, Bun, Deno, Cloudflare Workers**: `createFeedbackHandler()` returns a
+`(Request) => Promise<Response>`. Pass it the request.
 
-## 3. Add the widget
+By default it reads `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID`. You can also pass them yourself:
+`createFeedbackHandler({ slack: { token, channel } })`.
+
+## Setting up Slack by hand (no `init`)
+
+1. At https://api.slack.com/apps choose **Create New App**, then **From an app manifest**,
+   and paste `slack-app-manifest.json`. You can remove the `redirect_urls` line.
+2. **Install to Workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`).
+3. In the channel, run `/invite @Feedback`. Copy the channel ID from the channel's details
+   (it starts with `C`).
+4. Set `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID` on your server.
+
+## Adding the widget
 
 **Script tag** (any site):
 
 ```html
-<script src="https://unpkg.com/feedback-widget" data-endpoint="/api/feedback" async></script>
+<script src="https://unpkg.com/feedback-widget" async></script>
 ```
 
-You can add `data-label="Report a bug"`, `data-title="..."`, `data-position="bottom-left"`
-and `data-ask-email`.
+It posts to `/api/feedback`. You can set `data-endpoint="https://..."`,
+`data-label="Report a bug"`, `data-title="..."`, `data-position="bottom-left"` and
+`data-ask-email`. Add `data-manual` to call `FeedbackWidget.mount({...})` yourself.
 
 **ES module**:
 
 ```ts
 import { mount } from "feedback-widget";
 
-mount({ endpoint: "/api/feedback", askEmail: true, extra: { userId: "42", version: "1.3.0" } });
+mount({ askEmail: true, extra: { userId: "42", version: "1.3.0" } });
 ```
 
 or the element directly, after `import "feedback-widget"`:
 
 ```html
-<feedback-widget endpoint="/api/feedback" label="Feedback" ask-email></feedback-widget>
+<feedback-widget label="Feedback" ask-email></feedback-widget>
 ```
 
-**React / Next.js**:
-
-```tsx
-import { FeedbackWidget } from "feedback-widget/react";
-
-<FeedbackWidget
-  endpoint="/api/feedback"
-  askEmail
-  extra={{ userId: user.id }}
-  onSent={() => console.log("thanks!")}
-/>;
-```
+**React**: `<FeedbackWidget askEmail extra={{ userId: user.id }} onSent={() => {}} />`.
 
 ## Widget options
 
 | Option (`mount` / React) | Attribute | |
 | --- | --- | --- |
-| `endpoint` | `endpoint` | Your server route. Required. |
+| `endpoint` | `endpoint` | Your server route. Default `/api/feedback`. |
 | `label` | `label` | The button's text. Default "Feedback". |
 | `title` | `title-text` | The form's heading. Default "Send feedback". |
 | `position` | `position` | `bottom-right` (default) or `bottom-left`. |
@@ -129,7 +120,7 @@ Methods: `el.open()`, `el.close()`.
 
 ```ts
 createFeedbackHandler({
-  slack: { token, channel },          // post to Slack
+  slack: { token, channel },          // default: SLACK_BOT_TOKEN + SLACK_CHANNEL_ID
   onFeedback: async (feedback, req) => {}, // and/or handle it yourself (save it, email it…)
   allowedOrigins: ["https://app.example.com"], // when the widget is on another site (adds CORS)
   rateLimit: { max: 5, windowMs: 60_000 },     // per client, in memory; false to turn off
@@ -163,6 +154,29 @@ limiter in front if you need a strict one.
 Things the screenshot can't show:
 - images from other sites that don't allow it (CORS) are left blank;
 - cross-origin iframes, video frames and some canvases may come out empty.
+
+## How `init` connects Slack
+
+Slack only gives a **bot** token to a sign-in that proves the app's secret. That secret
+can't ship in a public package. So one small hosted **relay** (`feedback-widget/relay`,
+or `relay/server.mjs`) holds it:
+
+1. `init` waits on `127.0.0.1` and opens Slack's **Add to Slack** page.
+2. After **Allow**, Slack sends the browser to the relay. The relay passes the one-time code
+   back to `init`, and only ever to `127.0.0.1`.
+3. `init` sends the code to the relay, which swaps it with Slack for the token and returns
+   it in the response body.
+
+The token never appears in a URL. The relay stores and logs nothing.
+
+**Running your own** (e.g. for your company's own Slack app):
+1. Create the app from `slack-app-manifest.json`, with your relay's address in
+   `redirect_urls`.
+2. Turn on **Manage Distribution**, then **Activate Public Distribution**, if other
+   workspaces will install it.
+3. Run the relay with `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `RELAY_URL`.
+4. Point `init` at it with `FEEDBACK_WIDGET_SLACK_CLIENT_ID` and
+   `FEEDBACK_WIDGET_RELAY_URL`.
 
 ## Try it locally
 

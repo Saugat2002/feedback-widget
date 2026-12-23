@@ -17,6 +17,9 @@
     "web-component",
     "react"
   ],
+  "bin": {
+    "feedback-widget": "./dist/cli.js"
+  },
   "files": [
     "dist"
   ],
@@ -36,6 +39,14 @@
     "./server": {
       "types": "./dist/server.d.ts",
       "import": "./dist/server.js"
+    },
+    "./next": {
+      "types": "./dist/next.d.ts",
+      "import": "./dist/next.js"
+    },
+    "./relay": {
+      "types": "./dist/relay.d.ts",
+      "import": "./dist/relay.js"
     }
   },
   "unpkg": "./dist/feedback-widget.iife.js",

@@ -129,7 +129,23 @@ describe("createFeedbackHandler", () => {
     );
     expect(res.status).toBe(200);
     expect(got[0]).toMatchObject({ message: "hi", email: "a@b.co", extra: { user: 7 }, viewport: "1280x800" });
-    expect(() => createFeedbackHandler({})).toThrow(/needs/);
+  });
+
+  it("reads Slack from SLACK_BOT_TOKEN and SLACK_CHANNEL_ID, and says so when they are missing", async () => {
+    const slack = fakeSlack();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("SLACK_BOT_TOKEN", "");
+    vi.stubEnv("SLACK_CHANNEL_ID", "");
+    const handle = createFeedbackHandler({ fetch: slack.fetch, rateLimit: false });
+    const missing = await handle(post({ message: "hi" }));
+    expect(missing.status).toBe(503);
+    expect(errors.mock.calls[0]?.[0]).toMatch(/feedback-widget init/);
+    vi.stubEnv("SLACK_BOT_TOKEN", "xoxb-env");
+    vi.stubEnv("SLACK_CHANNEL_ID", "CENV");
+    expect((await handle(post({ message: "hi" }))).status).toBe(200);
+    expect(JSON.parse(String(slack.calls[0]!.init.body)).channel).toBe("CENV");
+    vi.unstubAllEnvs();
+    errors.mockRestore();
   });
 });
 

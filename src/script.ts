@@ -1,6 +1,7 @@
-/** The one-file build for a <script> tag. It adds the widget itself when the tag has
- * `data-endpoint` (and optional data-label, data-title, data-position, data-ask-email),
- * and sets `window.FeedbackWidget` for `FeedbackWidget.mount({...})`. */
+/** The one-file build for a <script> tag. It adds the widget itself, posting to
+ * `data-endpoint` (default /api/feedback), with optional data-label, data-title,
+ * data-position and data-ask-email. With `data-manual` it adds nothing: call
+ * `FeedbackWidget.mount({...})` yourself. */
 
 import { mount, register } from "./index";
 
@@ -8,10 +9,10 @@ export { mount, register };
 
 const script = document.currentScript as HTMLScriptElement | null;
 const data = script?.dataset;
-if (data?.endpoint) {
+if (data && !("manual" in data)) {
   const start = () =>
     mount({
-      endpoint: data.endpoint!,
+      endpoint: data.endpoint,
       label: data.label,
       title: data.title,
       position: data.position === "bottom-left" ? "bottom-left" : undefined,

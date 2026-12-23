@@ -6,8 +6,9 @@ export { FeedbackWidgetElement };
 export type { FeedbackFields, FeedbackSentDetail } from "./widget";
 
 export type WidgetOptions = {
-  /** Where the feedback is POSTed: your server route using `feedback-widget/server`. */
-  endpoint: string;
+  /** Where the feedback is POSTed: your server route using `feedback-widget/server`.
+   * Default "/api/feedback". */
+  endpoint?: string;
   /** The button's text. Default "Feedback". */
   label?: string;
   /** The form's heading. Default "Send feedback". */
@@ -29,10 +30,10 @@ export function register(tag = "feedback-widget") {
 }
 
 /** Adds the widget to the page (or `parent`) and returns it. */
-export function mount(options: WidgetOptions, parent: HTMLElement = document.body) {
+export function mount(options: WidgetOptions = {}, parent: HTMLElement = document.body) {
   register();
   const el = document.createElement("feedback-widget");
-  el.setAttribute("endpoint", options.endpoint);
+  if (options.endpoint) el.setAttribute("endpoint", options.endpoint);
   if (options.label) el.setAttribute("label", options.label);
   if (options.title) el.setAttribute("title-text", options.title);
   if (options.position) el.setAttribute("position", options.position);

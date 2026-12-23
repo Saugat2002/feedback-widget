@@ -26,7 +26,8 @@ export type SlackOptions = {
 };
 
 export type FeedbackHandlerOptions = {
-  /** Post each feedback to this Slack channel. */
+  /** Post each feedback to this Slack channel. Default: SLACK_BOT_TOKEN and
+   * SLACK_CHANNEL_ID from the environment (what `npx feedback-widget init` writes). */
   slack?: SlackOptions;
   /** Also (or instead) do your own thing with it: save it, email it, … Runs before Slack. */
   onFeedback?: (feedback: Feedback, request: Request) => void | Promise<void>;
@@ -57,7 +58,7 @@ export class FeedbackError extends Error {
 
 const SLACK = "https://slack.com/api";
 
-export function createFeedbackHandler(options: FeedbackHandlerOptions) {
+export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
   const {
     slack,
     onFeedback,
@@ -69,9 +70,6 @@ export function createFeedbackHandler(options: FeedbackHandlerOptions) {
     formatSlackText = defaultSlackText,
     fetch: send = globalThis.fetch,
   } = options;
-  if (!slack && !onFeedback) {
-    throw new Error("createFeedbackHandler needs `slack`, `onFeedback`, or both.");
-  }
   const hits = new Map<string, number[]>();
 
   return async function handleFeedback(request: Request): Promise<Response> {
@@ -88,9 +86,18 @@ export function createFeedbackHandler(options: FeedbackHandlerOptions) {
       if (rateLimit && limited(hits, clientKey(request), rateLimit)) {
         throw new FeedbackError("Too many messages. Please wait a minute and try again.", 429);
       }
+      // Read per request: env is only filled in at run time on some hosts.
+      const target = slack ?? slackFromEnv();
+      if (!target && !onFeedback) {
+        console.error(
+          "[feedback-widget] Slack isn't set up: set SLACK_BOT_TOKEN and SLACK_CHANNEL_ID " +
+            "(run `npx feedback-widget init`), or pass `slack` or `onFeedback`.",
+        );
+        throw new FeedbackError("Feedback isn't set up on this site yet.", 503);
+      }
       const feedback = await readFeedback(request, { maxMessageLength, maxScreenshotBytes });
       await onFeedback?.(feedback, request);
-      if (slack) await postToSlack(feedback, slack, formatSlackText(feedback), send);
+      if (target) await postToSlack(feedback, target, formatSlackText(feedback), send);
       return reply(200, { ok: true });
     } catch (err) {
       if (err instanceof FeedbackError) return reply(err.status, { error: err.message });
@@ -244,6 +251,14 @@ export async function postToSlack(
       initial_comment: text,
     }),
   });
+}
+
+/** SLACK_BOT_TOKEN and SLACK_CHANNEL_ID, when both are set. */
+export function slackFromEnv(): SlackOptions | undefined {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  const token = env?.SLACK_BOT_TOKEN?.trim();
+  const channel = env?.SLACK_CHANNEL_ID?.trim();
+  return token && channel ? { token, channel } : undefined;
 }
 
 function corsHeaders(origin: string | null, allowed?: string[]): Record<string, string> | null {

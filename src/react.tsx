@@ -1,4 +1,4 @@
-/** React: `<FeedbackWidget endpoint="/api/feedback" />`. A client component; the element
+/** React: `<FeedbackWidget />` (posts to /api/feedback; set `endpoint` to change it). A client component; the element
  * is defined in the browser only, so it is safe in server-rendered apps (Next.js). */
 
 import { useEffect, useRef } from "react";

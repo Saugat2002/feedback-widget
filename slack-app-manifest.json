@@ -1,0 +1,21 @@
+{
+  "display_information": {
+    "name": "Feedback Widget",
+    "description": "Website feedback with annotated screenshots, posted to a channel.",
+    "background_color": "#1c1c1c"
+  },
+  "features": {
+    "bot_user": { "display_name": "Feedback", "always_online": false }
+  },
+  "oauth_config": {
+    "redirect_urls": ["https://YOUR-RELAY-HOST/slack/callback"],
+    "scopes": {
+      "bot": ["chat:write", "files:write", "channels:join", "incoming-webhook"]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

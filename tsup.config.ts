@@ -3,11 +3,19 @@ import { defineConfig } from "tsup";
 export default defineConfig([
   // npm: ES modules; modern-screenshot stays a dependency.
   {
-    entry: { index: "src/index.ts", server: "src/server.ts" },
+    entry: { index: "src/index.ts", server: "src/server.ts", next: "src/next.ts", relay: "src/relay.ts" },
     format: ["esm"],
     target: "es2022",
     clean: true,
     sourcemap: true,
+  },
+  // `npx feedback-widget init`
+  {
+    entry: { cli: "src/cli.ts" },
+    format: ["esm"],
+    target: "node18",
+    platform: "node",
+    banner: { js: "#!/usr/bin/env node" },
   },
   // React wrapper: a client component for frameworks with server rendering.
   {

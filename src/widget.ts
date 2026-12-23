@@ -51,8 +51,9 @@ export class FeedbackWidgetElement extends Base {
     if (this.#root) this.#render();
   }
 
+  /** Default "/api/feedback", the route `npx feedback-widget init` adds. */
   get endpoint() {
-    return this.getAttribute("endpoint") ?? "";
+    return this.getAttribute("endpoint") || "/api/feedback";
   }
 
   // React 19 sets props that exist on the element as properties, so this needs a setter.
