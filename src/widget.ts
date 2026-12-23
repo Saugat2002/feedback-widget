@@ -5,6 +5,8 @@
 import { editScreenshot } from "./editor";
 import { STYLES } from "./styles";
 import { errorText } from "./errors";
+import { privateRegions, type Rect } from "./geometry";
+import { feedbackTypes } from "./options";
 
 /** What the widget sends, as `multipart/form-data` fields. */
 export type FeedbackFields = {
@@ -28,7 +30,7 @@ export type FeedbackSentDetail = { message: string; screenshot: boolean };
 const Base = (typeof HTMLElement === "undefined" ? class {} : HTMLElement) as typeof HTMLElement;
 
 export class FeedbackWidgetElement extends Base {
-  static observedAttributes = ["label", "position", "ask-email", "title-text"];
+  static observedAttributes = ["label", "position", "ask-email", "ask-name", "title-text", "types"];
 
   /** Sent with each feedback as JSON (`extra`): a user id, app version, plan, … */
   extra: Record<string, unknown> | null = null;
@@ -73,6 +75,16 @@ export class FeedbackWidgetElement extends Base {
     this.setAttribute("credentials", value);
   }
 
+  /** CSS selectors (comma-separated) for more parts of the page to blur in screenshots, on
+   * top of `[data-feedback-private]` and password fields, which are always blurred. */
+  get privateSelector(): string {
+    return this.getAttribute("private-selector") ?? "";
+  }
+
+  set privateSelector(value: string) {
+    this.setAttribute("private-selector", value);
+  }
+
   /** Opens the form, as if the button was pressed. */
   open() {
     this.#panel()?.removeAttribute("hidden");
@@ -94,6 +106,8 @@ export class FeedbackWidgetElement extends Base {
     const heading = this.getAttribute("title-text") || "Send feedback";
     const left = this.getAttribute("position") === "bottom-left";
     const askEmail = this.hasAttribute("ask-email");
+    const askName = this.hasAttribute("ask-name");
+    const types = feedbackTypes(this.getAttribute("types"));
     this.#root.innerHTML = `
       <style>${STYLES}</style>
       <button type="button" class="fw-launcher ${left ? "fw-left" : ""}" aria-haspopup="dialog" aria-expanded="false">
@@ -108,6 +122,17 @@ export class FeedbackWidgetElement extends Base {
         <label class="fw-label">What would you like to tell us?
           <textarea name="message" rows="5" maxlength="5000" required placeholder="What happened, or what would you like to see?"></textarea>
         </label>
+        ${
+          types.length
+            ? `<fieldset class="fw-types"><legend>What is it about? <span class="fw-note">(optional)</span></legend>${types
+                .map(
+                  (t) =>
+                    `<label class="fw-chip"><input type="radio" name="type" value="${escapeHtml(t)}"><span>${escapeHtml(t)}</span></label>`,
+                )
+                .join("")}</fieldset>`
+            : ""
+        }
+        ${askName ? `<label class="fw-label">Your name (optional)<input name="name" maxlength="100" autocomplete="name"></label>` : ""}
         ${askEmail ? `<label class="fw-label">Your email (optional)<input name="email" type="email" maxlength="254" autocomplete="email"></label>` : ""}
         <div class="fw-shot">
           <button type="button" data-act="shot">Add a screenshot</button>
@@ -156,6 +181,8 @@ export class FeedbackWidgetElement extends Base {
         fetch: { placeholderImage: "" },
         timeout: 15000,
       });
+      // Where the private parts are now, while the page is as it was drawn.
+      const boxes = this.#privateBoxes();
       // Keep what the user is looking at: the page scrolled to where they are.
       const view = document.createElement("canvas");
       view.width = Math.round(window.innerWidth * scale);
@@ -175,10 +202,32 @@ export class FeedbackWidgetElement extends Base {
           view.width,
           view.height,
         );
+      // Blurred before the user sees it, so they can't forget to snip around it.
+      for (const r of privateRegions(boxes, window.innerWidth, window.innerHeight, scale)) {
+        pixelate(c, r, Math.round(12 * scale));
+      }
       return view;
     } finally {
       this.style.visibility = "";
     }
+  }
+
+  /** Boxes of the elements to blur: `[data-feedback-private]`, password fields, and the
+   * site's own `private-selector`. A bad selector is reported and skipped, never ignored
+   * silently with nothing blurred. */
+  #privateBoxes(): DOMRect[] {
+    const pick = (selector: string) => {
+      try {
+        return [...document.querySelectorAll(selector)];
+      } catch {
+        console.error(`[feedback-widget] private-selector isn't valid CSS: ${selector}`);
+        return [];
+      }
+    };
+    const own = this.privateSelector.trim();
+    return [...pick('[data-feedback-private], input[type="password"]'), ...(own ? pick(own) : [])]
+      .filter((el) => el !== this && !this.contains(el))
+      .map((el) => el.getBoundingClientRect());
   }
 
   async #takeShot() {
@@ -244,9 +293,15 @@ export class FeedbackWidgetElement extends Base {
       this.#error("This widget has no endpoint set.");
       return;
     }
-    const email = (form.elements.namedItem("email") as HTMLInputElement | null)?.value.trim();
+    const field = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement | RadioNodeList | null)?.value.trim();
+    const email = field("email");
+    const name = field("name");
+    const type = field("type");
     const body = new FormData();
     body.set("message", message);
+    if (type) body.set("type", type);
+    if (name) body.set("name", name);
     if (email) body.set("email", email);
     body.set("page", location.origin + location.pathname);
     body.set("title", document.title);
@@ -323,4 +378,16 @@ declare global {
   interface HTMLElementTagNameMap {
     "feedback-widget": FeedbackWidgetElement;
   }
+}
+
+/** Pixelates part of the canvas: shrunk (averaging the pixels) and drawn back large. */
+function pixelate(c: CanvasRenderingContext2D, r: Rect, block: number) {
+  const small = document.createElement("canvas");
+  small.width = Math.max(1, Math.ceil(r.w / block));
+  small.height = Math.max(1, Math.ceil(r.h / block));
+  small.getContext("2d")!.drawImage(c.canvas, r.x, r.y, r.w, r.h, 0, 0, small.width, small.height);
+  c.save();
+  c.imageSmoothingEnabled = false;
+  c.drawImage(small, 0, 0, small.width, small.height, r.x, r.y, r.w, r.h);
+  c.restore();
 }

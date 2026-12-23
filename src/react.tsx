@@ -16,6 +16,9 @@ export function FeedbackWidget({
   title,
   position,
   askEmail,
+  askName,
+  types,
+  privateSelector,
   extra,
   headers,
   credentials,
@@ -63,6 +66,9 @@ export function FeedbackWidget({
       title-text={title}
       position={position}
       ask-email={askEmail ? "" : undefined}
+      ask-name={askName ? "" : undefined}
+      types={types === undefined ? undefined : types ? types.join(",") : ""}
+      private-selector={privateSelector}
       credentials={credentials}
     />
   );
@@ -80,6 +86,9 @@ declare module "react" {
         "title-text"?: string;
         position?: string;
         "ask-email"?: string;
+        "ask-name"?: string;
+        types?: string;
+        "private-selector"?: string;
         credentials?: string;
       };
     }

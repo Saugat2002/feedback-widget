@@ -11,6 +11,10 @@
 
 export type Feedback = {
   message: string;
+  /** The chip the user picked ("Bug", "Idea", "Question", or your own `types`); null if none. */
+  type: string | null;
+  /** Typed by the user (`askName`), or set by your `check` from your session. */
+  name: string | null;
   email: string | null;
   page: string;
   title: string;
@@ -63,8 +67,12 @@ export type FeedbackHandlerOptions = {
   clientKey?: (request: Request) => string;
   maxMessageLength?: number;
   maxScreenshotBytes?: number;
-  /** The Slack text; default `formatSlackText`. Escape what you add with `escapeSlack`. */
+  /** The Slack text: the notification, and the whole message when `slackBlocks` is off.
+   * Default `defaultSlackText`. Escape what you add with `escapeSlack`. */
   formatSlackText?: (feedback: Feedback) => string;
+  /** The Slack message's layout (Block Kit). Default `defaultSlackBlocks`; false for plain
+   * text. Off by default when you pass your own `formatSlackText`. */
+  slackBlocks?: ((feedback: Feedback) => unknown[]) | false;
   /** For tests. */
   fetch?: typeof fetch;
 };
@@ -93,6 +101,7 @@ export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
     maxMessageLength = 5000,
     maxScreenshotBytes = 5 * 1024 * 1024,
     formatSlackText = defaultSlackText,
+    slackBlocks = options.formatSlackText ? false : defaultSlackBlocks,
     fetch: send = globalThis.fetch,
   } = options;
   const hits = new Map<string, number[]>();
@@ -128,7 +137,8 @@ export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
       await onFeedback?.(feedback, request);
       await saveFeedback?.(feedback);
       if (target) {
-        const posting = postToSlack(feedback, target, formatSlackText(feedback), send);
+        const blocks = slackBlocks ? slackBlocks(feedback) : undefined;
+        const posting = postToSlack(feedback, target, formatSlackText(feedback), send, blocks);
         // Once it's saved, a Slack outage is logged, not shown: a retry would save it twice.
         if (saveFeedback || onFeedback) {
           await posting.catch((err) => console.error("[feedback-widget] saved, but Slack failed:", err));
@@ -202,6 +212,8 @@ export async function readFeedback(
 
   return {
     message,
+    type: text("type", 40) || null,
+    name: text("name", 100) || null,
     email: email || null,
     page: text("page", 2000),
     title: text("title", 300),
@@ -241,15 +253,25 @@ export function escapeSlack(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+const TYPE_EMOJI: Record<string, string> = { bug: ":bug:", idea: ":bulb:", question: ":question:" };
+
+/** "Tina Teacher (tina@school.org)", the name or the email alone, or null. */
+export function senderText(f: Feedback): string | null {
+  if (f.name && f.email) return `${f.name} (${f.email})`;
+  return f.name || f.email;
+}
+
+/** The plain text: Slack's notification, and the message where blocks aren't shown. */
 export function defaultSlackText(f: Feedback): string {
   const quote = escapeSlack(f.message)
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
+  const who = senderText(f);
   const lines = [
-    "*New feedback*",
+    `*New ${f.type ? escapeSlack(f.type.toLowerCase()) : "feedback"}*`,
     quote,
-    f.email && `*From:* ${escapeSlack(f.email)}`,
+    who && `*From:* ${escapeSlack(who)}`,
     f.page && `*Page:* ${escapeSlack(f.title || f.page)} (${escapeSlack(f.page)})`,
     f.viewport && `*Screen:* ${escapeSlack(f.viewport)}`,
     f.userAgent && `*Browser:* ${escapeSlack(f.userAgent)}`,
@@ -259,13 +281,46 @@ export function defaultSlackText(f: Feedback): string {
   return lines.filter(Boolean).join("\n");
 }
 
-/** Posts the text, with the screenshot uploaded to the channel when there is one
- * (Slack's files.getUploadURLExternal → upload → files.completeUploadExternal). */
+/** The Slack layout: a heading with the type, the message, who and where, then the
+ * details in small print. Everything the visitor typed is escaped. */
+export function defaultSlackBlocks(f: Feedback): unknown[] {
+  const emoji = (f.type && TYPE_EMOJI[f.type.toLowerCase()]) || ":speech_balloon:";
+  const heading = f.type ? `New ${escapeSlack(f.type.toLowerCase())}` : "New feedback";
+  const quote = escapeSlack(clip(f.message, 2800))
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n");
+  const who = senderText(f);
+  const fields = [
+    who && { type: "mrkdwn", text: `*From*\n${escapeSlack(clip(who, 400))}` },
+    f.page && { type: "mrkdwn", text: `*Page*\n${escapeSlack(clip(f.title || f.page, 200))}\n${escapeSlack(clip(f.page, 500))}` },
+  ].filter(Boolean);
+  const small = [
+    f.viewport && `Screen ${escapeSlack(f.viewport)}`,
+    f.userAgent && escapeSlack(clip(f.userAgent, 300)),
+    f.extra && `Extra \`${escapeSlack(clip(JSON.stringify(f.extra), 1000))}\``,
+    f.screenshotUrl && `Saved at ${escapeSlack(f.screenshotUrl)}`,
+  ].filter(Boolean) as string[];
+  return [
+    { type: "section", text: { type: "mrkdwn", text: `${emoji} *${heading}*\n${quote}` } },
+    ...(fields.length ? [{ type: "section", fields }] : []),
+    ...(small.length ? [{ type: "context", elements: small.map((text) => ({ type: "mrkdwn", text })) }] : []),
+  ];
+}
+
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Posts the message, with the screenshot uploaded to the channel when there is one
+ * (Slack's files.getUploadURLExternal → upload → files.completeUploadExternal). With
+ * `blocks`, the message uses that layout; `text` is the notification. */
 export async function postToSlack(
   f: Feedback,
   slack: SlackOptions,
   text: string,
   send: typeof fetch = globalThis.fetch,
+  blocks?: unknown[],
 ): Promise<void> {
   const auth = { Authorization: `Bearer ${slack.token}` };
   const call = async (method: string, init: RequestInit) => {
@@ -280,12 +335,16 @@ export async function postToSlack(
     }
     return data;
   };
+  const json = (body: unknown) => ({
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify(body),
+  });
 
   if (!f.screenshot) {
-    await call("chat.postMessage", {
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ channel: slack.channel, text, unfurl_links: false, unfurl_media: false }),
-    });
+    await call(
+      "chat.postMessage",
+      json({ channel: slack.channel, text, ...(blocks && { blocks }), unfurl_links: false, unfurl_media: false }),
+    );
     return;
   }
 
@@ -301,14 +360,18 @@ export async function postToSlack(
     body: f.screenshot.bytes,
   });
   if (!upload.ok) throw new Error(`Slack upload: ${upload.status}`);
-  await call("files.completeUploadExternal", {
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({
-      files: [{ id: ticket.file_id, title: "Screenshot" }],
-      channel_id: slack.channel,
-      initial_comment: text,
-    }),
-  });
+  const share = { files: [{ id: ticket.file_id, title: "Screenshot" }], channel_id: slack.channel };
+  if (blocks) {
+    try {
+      // Blocks with the file; Slack uses them instead of a plain comment.
+      await call("files.completeUploadExternal", json({ ...share, blocks }));
+      return;
+    } catch (err) {
+      if (!/invalid_blocks|invalid_arguments/.test(String(err))) throw err;
+      // Refused layout: fall back to the plain text, still with the screenshot.
+    }
+  }
+  await call("files.completeUploadExternal", json({ ...share, initial_comment: text }));
 }
 
 /** SLACK_BOT_TOKEN and SLACK_CHANNEL_ID, when both are set. */

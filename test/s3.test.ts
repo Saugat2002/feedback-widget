@@ -46,8 +46,8 @@ describe("s3Screenshots", () => {
     expect(Body).toEqual(PNG);
     expect(ContentType).toBe("image/png");
     expect(ACL).toBeUndefined(); // never public-read
-    const comment = JSON.parse(slack.bodies.at(-1)!).initial_comment as string;
-    expect(comment).toContain(`*Saved at:* s3://my-bucket/${Key}`);
+    const blocks = JSON.stringify(JSON.parse(slack.bodies.at(-1)!).blocks);
+    expect(blocks).toContain(`Saved at s3://my-bucket/${Key}`);
   });
 
   it("links through publicUrl when one is given", async () => {

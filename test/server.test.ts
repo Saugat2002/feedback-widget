@@ -6,13 +6,18 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 const SLACK = { token: "xoxb-test", channel: "C123" };
 
 /** A fake Slack: records every call and answers like Slack would. Nothing leaves the test. */
-function fakeSlack(fail?: string) {
+/** `fail`: the method that answers `error`, the first `times` times (default always). */
+function fakeSlack(fail?: string, error = "channel_not_found", times = Infinity) {
+  let failed = 0;
   const calls: { url: string; init: RequestInit }[] = [];
   const fetch = vi.fn(async (url: string | URL | Request, init: RequestInit = {}) => {
     const u = String(url);
     calls.push({ url: u, init });
     if (u.startsWith("https://files.slack.test/")) return new Response("OK");
-    if (fail && u.endsWith(fail)) return Response.json({ ok: false, error: "channel_not_found" });
+    if (fail && u.endsWith(fail) && failed < times) {
+      failed++;
+      return Response.json({ ok: false, error });
+    }
     if (u.endsWith("files.getUploadURLExternal")) {
       return Response.json({ ok: true, upload_url: "https://files.slack.test/up/1", file_id: "F1" });
     }
@@ -59,7 +64,45 @@ describe("createFeedbackHandler", () => {
     expect(ticket.get("filename")).toMatch(/^feedback-.*\.png$/);
     const done = JSON.parse(String(slack.calls[2]!.init.body));
     expect(done).toMatchObject({ channel_id: "C123", files: [{ id: "F1" }] });
-    expect(done.initial_comment).toContain("> See this");
+    expect(JSON.stringify(done.blocks)).toContain("> See this");
+    expect(done.initial_comment).toBeUndefined(); // Slack would ignore the blocks
+  });
+
+  it("falls back to the plain comment when Slack refuses the layout", async () => {
+    const slack = fakeSlack("files.completeUploadExternal", "invalid_blocks", 1);
+    const handle = createFeedbackHandler({ slack: SLACK, fetch: slack.fetch });
+    const res = await handle(post({ message: "See this", screenshot: new Blob([PNG], { type: "image/png" }), ...page }));
+    expect(res.status).toBe(200);
+    const done = slack.calls.filter((c) => c.url.endsWith("completeUploadExternal"));
+    expect(done).toHaveLength(2);
+    const last = JSON.parse(String(done[1]!.init.body));
+    expect(last.blocks).toBeUndefined();
+    expect(last.initial_comment).toContain("> See this");
+  });
+
+  it("lays the message out with the type, the name and the email", async () => {
+    const slack = fakeSlack();
+    const handle = createFeedbackHandler({ slack: SLACK, fetch: slack.fetch });
+    await handle(
+      post({ message: "Login <!here>", type: "Bug", name: "Tina <T>", email: "tina@school.org", ...page }),
+    );
+    const sent = JSON.parse(String(slack.calls[0]!.init.body));
+    expect(sent.text).toContain("*New bug*");
+    expect(sent.text).toContain("*From:* Tina &lt;T&gt; (tina@school.org)");
+    const [head, who, small] = sent.blocks;
+    expect(head.text.text).toBe(":bug: *New bug*\n> Login &lt;!here&gt;");
+    expect(who.fields[0].text).toBe("*From*\nTina &lt;T&gt; (tina@school.org)");
+    expect(who.fields[1].text).toBe("*Page*\nPricing\nhttps://site.test/pricing");
+    expect(small.type).toBe("context");
+  });
+
+  it("your own formatSlackText turns the layout off", async () => {
+    const slack = fakeSlack();
+    const handle = createFeedbackHandler({ slack: SLACK, fetch: slack.fetch, formatSlackText: () => "mine" });
+    await handle(post({ message: "x" }));
+    const sent = JSON.parse(String(slack.calls[0]!.init.body));
+    expect(sent).toMatchObject({ text: "mine" });
+    expect(sent.blocks).toBeUndefined();
   });
 
   it("refuses bad input before anything is sent", async () => {

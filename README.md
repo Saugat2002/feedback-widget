@@ -83,6 +83,8 @@ The widget sends `POST <endpoint>` as `multipart/form-data`:
 | Field | Always | What it is |
 | --- | --- | --- |
 | `message` | yes | what the user wrote |
+| `type` | no | the chip they picked (`Bug`, `Idea`, `Question`, or your own `types`) |
+| `name` | no | only with `askName`; typed by the user |
 | `page` | yes | the page's address, without the query or hash |
 | `title` | yes | the page's title |
 | `userAgent` | yes | the browser |
@@ -148,6 +150,9 @@ or the element directly, after `import "@saugat2002/feedback-widget"`:
 | `title` | `title-text` | The form's heading. Default "Send feedback". |
 | `position` | `position` | `bottom-right` (default) or `bottom-left`. |
 | `askEmail` | `ask-email` | Show an optional email field. |
+| `askName` | `ask-name` | Show an optional name field. |
+| `types` | `types="Bug,Idea,Question"` | The "What is it about?" chips (optional for the user). Default Bug, Idea, Question; `false` (or `types=""`) hides them. |
+| `privateSelector` | `private-selector` | More parts of the page to blur in screenshots (CSS selectors). See [Privacy](#privacy). |
 | `extra` | `el.extra = {...}` | Sent with each message, shown in Slack (user id, app version, …). |
 | `headers` | `el.headers = {...}` | Added to the POST, e.g. an auth header. |
 | `credentials` | `credentials` | `same-origin` (default), or `include` to send cookies to a backend on another domain. |
@@ -171,9 +176,15 @@ createFeedbackHandler({
   rateLimit: { max: 5, windowMs: 60_000 },     // per client, in memory; false to turn off
   maxMessageLength: 5000,
   maxScreenshotBytes: 5 * 1024 * 1024,
-  formatSlackText: (feedback) => "...",        // your own message text (use escapeSlack)
+  formatSlackText: (feedback) => "...",        // your own text (use escapeSlack); turns the layout off
+  slackBlocks: (feedback) => [/* Block Kit */], // your own layout; false for plain text
 });
 ```
+
+**The Slack message** has a heading with the type (🐛 New bug, 💡 New idea, ❓ New
+question, or New feedback), the note, who sent it (name and email) and the page. The
+screen size, browser and `extra` follow in small print, and the screenshot is attached.
+If Slack refuses the layout, the same details are posted as plain text.
 
 What the server checks:
 - the message is required and has a maximum length;
@@ -266,11 +277,20 @@ export const POST = createFeedbackHandler({
 
 ## Privacy
 
+- **Blurring private data.** Mark anything that shouldn't leave the page:
+  ```html
+  <td data-feedback-private>{student.name}</td>
+  ```
+  Those parts are pixelated in the screenshot before the visitor even sees it, so they
+  can't forget to snip around them. Password fields are always blurred. To cover whole
+  kinds of elements without touching each one, add CSS selectors:
+  `<FeedbackWidget privateSelector=".patient-name, [data-pii]" />`. The blur is part of
+  the image, so the original never leaves the browser.
 - A screenshot is taken only when the visitor presses **Add a screenshot**, and they see
   and edit it before sending.
 - The page address is sent without its query string or hash.
-- The screenshot shows what is on the screen, so anything visible there (names, emails)
-  can end up in it. Visitors can snip around it, or skip the screenshot.
+- Anything visible that you didn't mark (names, emails) can end up in the screenshot.
+  Visitors can still snip around it, or skip the screenshot.
 
 Things the screenshot can't show:
 - images from other sites that don't allow it (CORS) are left blank;

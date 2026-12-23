@@ -16,6 +16,13 @@ export type WidgetOptions = {
   position?: "bottom-right" | "bottom-left";
   /** Show an optional email field. */
   askEmail?: boolean;
+  /** Show an optional name field. */
+  askName?: boolean;
+  /** The "What is it about?" chips. Default ["Bug", "Idea", "Question"]; false hides them. */
+  types?: string[] | false;
+  /** More parts of the page to blur in screenshots (CSS selectors), on top of
+   * `[data-feedback-private]` and password fields. */
+  privateSelector?: string;
   /** Sent with each feedback (`extra`, as JSON): user id, app version, … */
   extra?: Record<string, unknown>;
   /** Added to the POST, e.g. an auth header, or `X-Requested-With` for a backend that
@@ -41,6 +48,9 @@ export function mount(options: WidgetOptions = {}, parent: HTMLElement = documen
   if (options.title) el.setAttribute("title-text", options.title);
   if (options.position) el.setAttribute("position", options.position);
   if (options.askEmail) el.setAttribute("ask-email", "");
+  if (options.askName) el.setAttribute("ask-name", "");
+  if (options.types !== undefined) el.setAttribute("types", options.types ? options.types.join(",") : "");
+  if (options.privateSelector) el.setAttribute("private-selector", options.privateSelector);
   if (options.credentials) el.setAttribute("credentials", options.credentials);
   if (options.extra) el.extra = options.extra;
   if (options.headers) el.headers = options.headers;

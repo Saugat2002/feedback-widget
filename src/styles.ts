@@ -52,6 +52,13 @@ textarea, input {
 }
 .fw-shot-acts button { padding: 3px 8px; font-size: 12px; }
 .fw-panel .fw-x[data-act] { border: 0; padding: 0 4px; font-size: 22px; }
+.fw-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; }
+.fw-types legend { padding: 0; margin-bottom: 6px; color: #444; font-size: 13px; }
+.fw-chip { position: relative; }
+.fw-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fw-chip span { display: inline-block; padding: 5px 12px; border: 1px solid #d9d6ce; border-radius: 999px; font-size: 13px; color: #1c1c1c; cursor: pointer; }
+.fw-chip input:checked + span { background: var(--_accent); color: var(--_accent-text); border-color: var(--_accent); }
+.fw-chip input:focus-visible + span { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .fw-error { margin: 0; color: #c2272d; font-size: 13px; }
 .fw-foot { display: flex; justify-content: flex-end; gap: 8px; }
 button.fw-primary { border: 0; padding: 8px 16px; border-radius: 8px; background: var(--_accent); color: var(--_accent-text); font-weight: 600; }
