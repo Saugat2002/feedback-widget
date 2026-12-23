@@ -1,6 +1,6 @@
 {
   "name": "@saugat2002/feedback-widget",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A feedback button for any website: the user writes a note, snips and draws on a screenshot of the page, and it lands in your Slack channel.",
   "license": "MIT",
   "type": "module",
@@ -16,7 +16,8 @@
     "slack",
     "web-component",
     "react",
-    "s3"
+    "s3",
+    "postgres"
   ],
   "bin": {
     "feedback-widget": "./dist/cli.js"
@@ -45,6 +46,10 @@
       "types": "./dist/s3.d.ts",
       "import": "./dist/s3.js"
     },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "import": "./dist/postgres.js"
+    },
     "./next": {
       "types": "./dist/next.d.ts",
       "import": "./dist/next.js"
@@ -68,14 +73,18 @@
     "node": ">=18.17"
   },
   "peerDependencies": {
+    "@aws-sdk/client-s3": ">=3",
     "react": ">=18",
-    "@aws-sdk/client-s3": ">=3"
+    "pg": ">=8"
   },
   "peerDependenciesMeta": {
     "react": {
       "optional": true
     },
     "@aws-sdk/client-s3": {
+      "optional": true
+    },
+    "pg": {
       "optional": true
     }
   },
@@ -85,9 +94,11 @@
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1196.0",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsup": "^9.0.0",

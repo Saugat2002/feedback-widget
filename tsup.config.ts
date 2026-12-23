@@ -8,7 +8,8 @@ export default defineConfig([
       server: "src/server.ts",
       next: "src/next.ts",
       relay: "src/relay.ts",
-      s3: "src/s3.ts", // @aws-sdk/client-s3 stays an optional peer dependency
+      s3: "src/s3.ts", // @aws-sdk/client-s3 and pg stay optional peer dependencies
+      postgres: "src/postgres.ts",
     },
     format: ["esm"],
     target: "es2022",

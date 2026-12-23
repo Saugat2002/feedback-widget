@@ -2,9 +2,12 @@
  * channel (a Slack app's bot token stays here, never in the browser) and/or your own
  * `onFeedback`. A Fetch-API handler, `(Request) => Promise<Response>`, for Next.js route
  * handlers, Hono, Bun, Deno, Cloudflare Workers; `toNodeHandler` adapts it to Express and
- * node:http. Nothing is sent anywhere unless `slack`, `saveScreenshot` or `onFeedback` is
- * given. Screenshots can also be kept in your own storage: `s3Screenshots()` from
- * "@saugat2002/feedback-widget/s3" (S3, R2, MinIO), or any function of your own. */
+ * node:http. Nothing is sent anywhere unless `slack`, `saveScreenshot`, `saveFeedback` or
+ * `onFeedback` is given. Screenshots can also be kept in your own storage:
+ * `s3Screenshots()` from "@saugat2002/feedback-widget/s3" (S3, R2, MinIO); and each feedback
+ * in your database: `postgresFeedback()` from "@saugat2002/feedback-widget/postgres".
+ *
+ * Order: check → saveScreenshot → onFeedback → saveFeedback → Slack. */
 
 export type Feedback = {
   message: string;
@@ -33,6 +36,10 @@ export type FeedbackHandlerOptions = {
   /** Post each feedback to this Slack channel. Default: SLACK_BOT_TOKEN and
    * SLACK_CHANNEL_ID from the environment (what `npx @saugat2002/feedback-widget init` writes). */
   slack?: SlackOptions;
+  /** Runs first, before anything is stored: refuse a sender (throw
+   * `new FeedbackError("Please sign in.", 401)`) or fill in fields, e.g. `email` from your
+   * session rather than the form. */
+  check?: (feedback: Feedback, request: Request) => void | Promise<void>;
   /** Keep each screenshot in your own storage, e.g. `s3Screenshots()` from
    * "@saugat2002/feedback-widget/s3". Return where it went (shown in Slack as
    * `screenshotUrl`). Runs first; if it throws, nothing else happens and the user is told. */
@@ -40,6 +47,10 @@ export type FeedbackHandlerOptions = {
     screenshot: NonNullable<Feedback["screenshot"]>,
     feedback: Feedback,
   ) => Promise<string | void> | string | void;
+  /** Keep each feedback in your database, e.g. `postgresFeedback()` from
+   * "@saugat2002/feedback-widget/postgres" (one JSON row each, see `feedbackJson`). Runs
+   * after onFeedback, before Slack; if it throws, nothing is posted and the user is told. */
+  saveFeedback?: (feedback: Feedback) => void | Promise<void>;
   /** Also (or instead) do your own thing with it: save it, email it, … Runs before Slack. */
   onFeedback?: (feedback: Feedback, request: Request) => void | Promise<void>;
   /** Sites allowed to send (e.g. ["https://app.example.com"]); others get 403. CORS
@@ -72,7 +83,9 @@ const SLACK = "https://slack.com/api";
 export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
   const {
     slack,
+    check,
     saveScreenshot,
+    saveFeedback,
     onFeedback,
     allowedOrigins,
     rateLimit = { max: 5, windowMs: 60_000 },
@@ -100,19 +113,29 @@ export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
       }
       // Read per request: env is only filled in at run time on some hosts.
       const target = slack ?? slackFromEnv();
-      if (!target && !onFeedback && !saveScreenshot) {
+      if (!target && !onFeedback && !saveScreenshot && !saveFeedback) {
         console.error(
           "[feedback-widget] Slack isn't set up: set SLACK_BOT_TOKEN and SLACK_CHANNEL_ID " +
-            "(run `npx @saugat2002/feedback-widget init`), or pass `slack`, `saveScreenshot` or `onFeedback`.",
+            "(run `npx @saugat2002/feedback-widget init`), or pass `slack`, `saveFeedback` or `onFeedback`.",
         );
         throw new FeedbackError("Feedback isn't set up on this site yet.", 503);
       }
       const feedback = await readFeedback(request, { maxMessageLength, maxScreenshotBytes });
+      await check?.(feedback, request);
       if (saveScreenshot && feedback.screenshot) {
         feedback.screenshotUrl = (await saveScreenshot(feedback.screenshot, feedback)) || null;
       }
       await onFeedback?.(feedback, request);
-      if (target) await postToSlack(feedback, target, formatSlackText(feedback), send);
+      await saveFeedback?.(feedback);
+      if (target) {
+        const posting = postToSlack(feedback, target, formatSlackText(feedback), send);
+        // Once it's saved, a Slack outage is logged, not shown: a retry would save it twice.
+        if (saveFeedback || onFeedback) {
+          await posting.catch((err) => console.error("[feedback-widget] saved, but Slack failed:", err));
+        } else {
+          await posting;
+        }
+      }
       return reply(200, { ok: true });
     } catch (err) {
       if (err instanceof FeedbackError) return reply(err.status, { error: err.message });
@@ -199,6 +222,18 @@ export function imageType(bytes: Uint8Array): "image/png" | "image/jpeg" | "imag
   if (starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8)) return "image/webp";
   return null;
 }
+
+/** The feedback as plain JSON, for a database or an API: everything but the screenshot's
+ * bytes (its type and `screenshotUrl` are kept), `receivedAt` as an ISO string. */
+export function feedbackJson(f: Feedback): FeedbackJson {
+  const { screenshot, receivedAt, ...rest } = f;
+  return { ...rest, screenshotType: screenshot?.type ?? null, receivedAt: receivedAt.toISOString() };
+}
+
+export type FeedbackJson = Omit<Feedback, "screenshot" | "receivedAt"> & {
+  screenshotType: string | null;
+  receivedAt: string;
+};
 
 /** Text safe to put in a Slack message: no @channel pings, links or formatting tricks
  * from what a visitor typed. */

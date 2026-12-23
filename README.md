@@ -124,7 +124,9 @@ Methods: `el.open()`, `el.close()`.
 ```ts
 createFeedbackHandler({
   slack: { token, channel },          // default: SLACK_BOT_TOKEN + SLACK_CHANNEL_ID
-  saveScreenshot: s3Screenshots(),    // also keep screenshots in S3 (see below)
+  check: async (feedback, req) => {},  // runs first: refuse (throw FeedbackError) or fill in fields
+  saveScreenshot: s3Screenshots(),    // keep screenshots in S3 (see below)
+  saveFeedback: postgresFeedback(),   // keep each feedback in Postgres as JSON (see below)
   onFeedback: async (feedback, req) => {}, // and/or handle it yourself (save it, email it…)
   allowedOrigins: ["https://app.example.com"], // when the widget is on another site (adds CORS)
   rateLimit: { max: 5, windowMs: 60_000 },     // per client, in memory; false to turn off
@@ -185,6 +187,43 @@ export const POST = createFeedbackHandler({ saveScreenshot: s3Screenshots() });
 - **Apps with their own backend** that already stores uploads (for example Django with
   S3) don't need this. Use `onFeedback` to forward the feedback to your API instead, so the
   file lives next to its record.
+
+## Keeping feedback in Postgres
+
+Each feedback becomes one JSON row:
+
+```bash
+npm install pg
+```
+
+```ts
+import { createFeedbackHandler } from "@saugat2002/feedback-widget/server";
+import { postgresFeedback } from "@saugat2002/feedback-widget/postgres";
+import { s3Screenshots } from "@saugat2002/feedback-widget/s3";
+
+export const POST = createFeedbackHandler({
+  saveScreenshot: s3Screenshots(), // optional; the row then says where the image is
+  saveFeedback: postgresFeedback(), // FEEDBACK_DATABASE_URL, else DATABASE_URL
+});
+```
+
+- **The table** (`feedback_widget` by default; `table` changes it) is made on first use:
+  `id bigserial`, `created_at timestamptz`, `data jsonb`. Pass `createTable: false` if
+  your migrations create it.
+- **`data`** holds the message, email, page, title, browser, screen size, `extra`, the
+  screenshot's type and `screenshotUrl`. It never holds the image itself.
+- **To read it:**
+  ```sql
+  select id, created_at, data->>'message', data->>'email' from feedback_widget order by id desc;
+  ```
+- **If saving fails**, the visitor is asked to try again and nothing is posted to Slack.
+  If saving works but Slack fails, the visitor is told it was sent (it was saved), and
+  the Slack error goes to your server log. The same goes for `onFeedback`.
+- **Your own sign-in:** `check` runs before anything is stored. Throw
+  `new FeedbackError("Please sign in.", 401)` to refuse a sender, or set `feedback.email`
+  from your session.
+- **Other databases or your own API:** `feedbackJson(feedback)` gives the same JSON, and
+  `saveFeedback` can be any function.
 
 ## Privacy
 
