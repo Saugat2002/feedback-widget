@@ -8,7 +8,7 @@
     "bot_user": { "display_name": "Feedback", "always_online": false }
   },
   "oauth_config": {
-    "redirect_urls": ["https://YOUR-RELAY-HOST/slack/callback"],
+    "redirect_urls": ["https://feedback-widget-relay.saugat2002.workers.dev/slack/callback"],
     "scopes": {
       "bot": ["chat:write", "files:write", "channels:join", "incoming-webhook"]
     }

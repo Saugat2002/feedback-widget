@@ -5,8 +5,11 @@ import { createInterface } from "node:readline/promises";
 
 import { init } from "./init";
 
-/** The shared Slack app and relay. Set when they go live; the env vars point init at your own. */
-const SHARED = { clientId: "", relayUrl: "" };
+/** The shared Slack app ("Feedback Widget") and its relay. The env vars point init at your own. */
+const SHARED = {
+  clientId: "9527734448356.12991083194961",
+  relayUrl: "https://feedback-widget-relay.saugat2002.workers.dev/slack",
+};
 
 function openBrowser(url: string) {
   const [cmd, args] =
