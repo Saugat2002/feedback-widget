@@ -1,4 +1,4 @@
-/** `npx feedback-widget init`: connect a project to Slack in one click. */
+/** `npx @saugat2002/feedback-widget init`: connect a project to Slack in one click. */
 
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
@@ -36,7 +36,7 @@ async function confirm(question: string) {
 async function main() {
   const [command] = process.argv.slice(2);
   if (command !== "init") {
-    console.log("Usage: npx feedback-widget init   Connect this project to a Slack channel.");
+    console.log("Usage: npx @saugat2002/feedback-widget init   Connect this project to a Slack channel.");
     process.exitCode = command && command !== "--help" && command !== "-h" ? 1 : 0;
     return;
   }

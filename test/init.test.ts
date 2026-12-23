@@ -72,7 +72,7 @@ function world(opts: { deny?: boolean; joinError?: string } = {}) {
   return { fetch, openBrowser, slackCalls, authorizeUrl: () => authorizeUrl };
 }
 
-describe("npx feedback-widget init", () => {
+describe("npx @saugat2002/feedback-widget init", () => {
   it("connects a Next.js project in one go", async () => {
     const cwd = await project({
       "package.json": JSON.stringify({ dependencies: { next: "16.0.0" } }),
@@ -107,7 +107,7 @@ describe("npx feedback-widget init", () => {
     expect((await stat(join(cwd, ".env.local"))).mode & 0o777).toBe(0o600);
     expect(await readFile(join(cwd, ".gitignore"), "utf8")).toBe("node_modules\n.env.local\n");
     expect(await readFile(join(cwd, "app/api/feedback/route.ts"), "utf8")).toBe(
-      'export { POST } from "feedback-widget/next";\n',
+      'export { POST } from "@saugat2002/feedback-widget/next";\n',
     );
 
     const exchange = w.slackCalls.find((c) => c.method === "oauth.v2.access")!;

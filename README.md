@@ -1,4 +1,4 @@
-# feedback-widget
+# @saugat2002/feedback-widget
 
 A feedback button for any website. Visitors write a note, add a screenshot of the page,
 **snip** it to the part that matters and **draw** on it (pen, box, arrow, highlight), and
@@ -13,8 +13,8 @@ it arrives in your **Slack** channel.
 ## Quick start (Next.js)
 
 ```sh
-npm install feedback-widget
-npx feedback-widget init
+npm install @saugat2002/feedback-widget
+npx @saugat2002/feedback-widget init
 ```
 
 `init` opens **Add to Slack** in your browser. Pick the channel and press **Allow**, and it
@@ -26,7 +26,7 @@ does the rest:
 Then put the widget in your layout:
 
 ```tsx
-import { FeedbackWidget } from "feedback-widget/react";
+import { FeedbackWidget } from "@saugat2002/feedback-widget/react";
 
 <FeedbackWidget />;
 ```
@@ -53,7 +53,7 @@ yourself.
 **Express** (mount it before any body parser):
 
 ```ts
-import { createFeedbackHandler, toNodeHandler } from "feedback-widget/server";
+import { createFeedbackHandler, toNodeHandler } from "@saugat2002/feedback-widget/server";
 
 app.post("/api/feedback", toNodeHandler(createFeedbackHandler()));
 ```
@@ -78,7 +78,7 @@ By default it reads `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID`. You can also pass 
 **Script tag** (any site):
 
 ```html
-<script src="https://unpkg.com/feedback-widget" async></script>
+<script src="https://unpkg.com/@saugat2002/feedback-widget" async></script>
 ```
 
 It posts to `/api/feedback`. You can set `data-endpoint="https://..."`,
@@ -88,12 +88,12 @@ It posts to `/api/feedback`. You can set `data-endpoint="https://..."`,
 **ES module**:
 
 ```ts
-import { mount } from "feedback-widget";
+import { mount } from "@saugat2002/feedback-widget";
 
 mount({ askEmail: true, extra: { userId: "42", version: "1.3.0" } });
 ```
 
-or the element directly, after `import "feedback-widget"`:
+or the element directly, after `import "@saugat2002/feedback-widget"`:
 
 ```html
 <feedback-widget label="Feedback" ask-email></feedback-widget>
@@ -161,7 +161,7 @@ Things the screenshot can't show:
 ## How `init` connects Slack
 
 Slack only gives a **bot** token to a sign-in that proves the app's secret. That secret
-can't ship in a public package. So one small hosted **relay** (`feedback-widget/relay`,
+can't ship in a public package. So one small hosted **relay** (`@saugat2002/feedback-widget/relay`,
 or `relay/server.mjs`) holds it:
 
 1. `init` waits on `127.0.0.1` and opens Slack's **Add to Slack** page.

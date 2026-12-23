@@ -1,4 +1,4 @@
-/** `npx feedback-widget init`: "Add to Slack" in the browser, then everything else is done
+/** `npx @saugat2002/feedback-widget init`: "Add to Slack" in the browser, then everything else is done
  * here. The bot joins the channel picked on Slack's screen, SLACK_BOT_TOKEN and
  * SLACK_CHANNEL_ID go into the env file, and a Next.js project gets its route file. */
 
@@ -117,7 +117,7 @@ export async function init(options: InitOptions): Promise<InitResult> {
   } else {
     log(
       "\nAdd the server route (Express shown; other servers: see the README):\n" +
-        '  import { createFeedbackHandler, toNodeHandler } from "feedback-widget/server";\n' +
+        '  import { createFeedbackHandler, toNodeHandler } from "@saugat2002/feedback-widget/server";\n' +
         '  app.post("/api/feedback", toNodeHandler(createFeedbackHandler()));',
     );
   }
@@ -133,8 +133,8 @@ export async function init(options: InitOptions): Promise<InitResult> {
 
   log(
     "\nLast step, add the widget to your pages:\n" +
-      '  React:  import { FeedbackWidget } from "feedback-widget/react";  then  <FeedbackWidget />\n' +
-      '  HTML:   <script src="https://unpkg.com/feedback-widget" async></script>\n' +
+      '  React:  import { FeedbackWidget } from "@saugat2002/feedback-widget/react";  then  <FeedbackWidget />\n' +
+      '  HTML:   <script src="https://unpkg.com/@saugat2002/feedback-widget" async></script>\n' +
       "Restart your dev server so it reads the new env file.",
   );
   return { team: install.team ?? "", channel, channelId: install.channelId, envFile, routeFile };
@@ -222,6 +222,6 @@ async function addNextRoute(cwd: string): Promise<string | null> {
   if (["ts", "js", "tsx", "jsx"].some((e) => existsSync(join(dir, `route.${e}`)))) return null;
   await mkdir(dir, { recursive: true });
   const file = join(dir, `route.${ext}`);
-  await writeFile(file, 'export { POST } from "feedback-widget/next";\n');
+  await writeFile(file, 'export { POST } from "@saugat2002/feedback-widget/next";\n');
   return file;
 }

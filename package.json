@@ -1,5 +1,5 @@
 {
-  "name": "feedback-widget",
+  "name": "@saugat2002/feedback-widget",
   "version": "0.1.0",
   "description": "A feedback button for any website: the user writes a note, snips and draws on a screenshot of the page, and it lands in your Slack channel.",
   "license": "MIT",
@@ -83,5 +83,8 @@
     "tsup": "^9.0.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

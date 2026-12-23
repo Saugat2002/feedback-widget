@@ -27,7 +27,7 @@ export type SlackOptions = {
 
 export type FeedbackHandlerOptions = {
   /** Post each feedback to this Slack channel. Default: SLACK_BOT_TOKEN and
-   * SLACK_CHANNEL_ID from the environment (what `npx feedback-widget init` writes). */
+   * SLACK_CHANNEL_ID from the environment (what `npx @saugat2002/feedback-widget init` writes). */
   slack?: SlackOptions;
   /** Also (or instead) do your own thing with it: save it, email it, … Runs before Slack. */
   onFeedback?: (feedback: Feedback, request: Request) => void | Promise<void>;
@@ -91,7 +91,7 @@ export function createFeedbackHandler(options: FeedbackHandlerOptions = {}) {
       if (!target && !onFeedback) {
         console.error(
           "[feedback-widget] Slack isn't set up: set SLACK_BOT_TOKEN and SLACK_CHANNEL_ID " +
-            "(run `npx feedback-widget init`), or pass `slack` or `onFeedback`.",
+            "(run `npx @saugat2002/feedback-widget init`), or pass `slack` or `onFeedback`.",
         );
         throw new FeedbackError("Feedback isn't set up on this site yet.", 503);
       }

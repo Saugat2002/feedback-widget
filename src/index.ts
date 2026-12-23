@@ -1,4 +1,4 @@
-/** The widget for any site: `import "feedback-widget"` defines `<feedback-widget>`. */
+/** The widget for any site: `import "@saugat2002/feedback-widget"` defines `<feedback-widget>`. */
 
 import { FeedbackWidgetElement } from "./widget";
 
@@ -6,7 +6,7 @@ export { FeedbackWidgetElement };
 export type { FeedbackFields, FeedbackSentDetail } from "./widget";
 
 export type WidgetOptions = {
-  /** Where the feedback is POSTed: your server route using `feedback-widget/server`.
+  /** Where the feedback is POSTed: your server route using `@saugat2002/feedback-widget/server`.
    * Default "/api/feedback". */
   endpoint?: string;
   /** The button's text. Default "Feedback". */

@@ -1,4 +1,4 @@
-/** The small hosted part of `npx feedback-widget init`'s "Add to Slack": it holds the Slack
+/** The small hosted part of `npx @saugat2002/feedback-widget init`'s "Add to Slack": it holds the Slack
  * app's client secret, which can't ship inside a public package, and stores nothing.
  *
  *   GET  …/callback  Slack sends the browser here after "Allow". Passes the one-time code on
@@ -46,7 +46,7 @@ export function createSlackRelay(options: SlackRelayOptions) {
     if (request.method === "GET" && url.pathname.endsWith("/callback")) {
       const state = parseState(url.searchParams.get("state") ?? "");
       if (!state) {
-        return page(400, "This sign-in link isn't valid. Run <code>npx feedback-widget init</code> again.");
+        return page(400, "This sign-in link isn't valid. Run <code>npx @saugat2002/feedback-widget init</code> again.");
       }
       // Only ever back to this computer: never an open redirect to another site.
       const back = new URL(`http://127.0.0.1:${state.port}/callback`);
@@ -97,7 +97,7 @@ export function createSlackRelay(options: SlackRelayOptions) {
     }
 
     if (request.method === "GET" && (url.pathname === "/" || url.pathname.endsWith("/health"))) {
-      return page(200, "feedback-widget Slack relay. Run <code>npx feedback-widget init</code> in your project.");
+      return page(200, "feedback-widget Slack relay. Run <code>npx @saugat2002/feedback-widget init</code> in your project.");
     }
     return new Response("Not found", { status: 404 });
   };
