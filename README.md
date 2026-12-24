@@ -2,13 +2,18 @@
 
 A feedback button for any website. Visitors write a note, add a screenshot of the page,
 **snip** it to the part that matters and **draw** on it (pen, box, arrow, highlight), and
-it arrives in your **Slack** channel.
+it arrives in your **Slack** channel, your **S3** bucket, your **database**, or your own
+backend.
 
 - Works on any site: a `<feedback-widget>` web component, a one-line `<script>` tag, or React.
 - The screenshot is drawn from the page itself, so there is no screen-share prompt.
 - The widget's styles live in a shadow root, so it never clashes with your CSS.
-- A small server handler keeps your Slack token on the server. It works with Next.js,
-  Express, Hono, Bun, Deno and Workers.
+- Private data (names, emails) can be blurred in screenshots automatically.
+- Two ways to receive feedback:
+  - **this package's server handler** (Next.js, Express, Hono, Bun, Deno, Workers): Slack
+    in one command, plus optional S3 and Postgres;
+  - **your own backend** in any language: point the widget at your endpoint, and your
+    backend stores it and posts to Slack itself.
 
 ## Quick start (Next.js)
 
@@ -39,11 +44,14 @@ happens: open the channel in Slack and send `/invite @Feedback` once.
 ## How it fits together
 
 ```
-browser: <feedback-widget>  --POST-->  /api/feedback (your server)  -->  Slack
+browser: <feedback-widget>  --POST (form + PNG)-->  your server  -->  Slack / S3 / database
 ```
 
-The widget never talks to Slack. Your server does, with a bot token that stays private.
-That's why there is a server route: anything in the browser can be read by every visitor.
+The widget never talks to Slack, S3 or a database. It sends the note and the screenshot,
+as a file, to one endpoint. Your server stores it and posts it on, with keys that stay
+private: anything in the browser can be read by every visitor.
+
+That server can be this package's handler (below) or [your own backend](#your-own-backend-any-language).
 
 ## Other servers
 
@@ -104,6 +112,57 @@ feedback." A 429 becomes "Too many messages…".
 `Access-Control-Allow-Origin: <your site>` (not `*`) and
 `Access-Control-Allow-Credentials: true`.
 
+**Who sent it:** take the sender from your own sign-in (session, token), not from the
+`name` and `email` fields, which anyone can type.
+
+**Example: Django** with [django-storages](https://django-storages.readthedocs.io/), so
+uploads go to your S3 bucket:
+
+```python
+# views.py
+import uuid
+from django.core.files.storage import default_storage
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
+
+PNG = b"\x89PNG\r\n\x1a\n"
+
+@require_POST
+def feedback(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Please sign in to send feedback."}, status=401)
+    message = request.POST.get("message", "").strip()
+    if not message:
+        return JsonResponse({"error": "Write a few words first."}, status=400)
+    key = ""
+    if shot := request.FILES.get("screenshot"):
+        if shot.size > 5 * 1024 * 1024 or shot.read(8) != PNG:  # the bytes, not the name
+            return JsonResponse({"error": "The screenshot must be a PNG under 5 MB."}, status=400)
+        shot.seek(0)
+        key = default_storage.save(f"feedback/{uuid.uuid4().hex}.png", shot)  # private S3
+    Feedback.objects.create(  # your model, with a FileField for the screenshot
+        user=request.user,
+        message=message,
+        type=request.POST.get("type", "")[:40],
+        page=request.POST.get("page", "")[:500],
+        screenshot=key,
+    )
+    # Post to Slack from a background job here if you like (see "Setting up Slack by hand").
+    return JsonResponse({"ok": True}, status=201)
+```
+
+With Django's session sign-in, send the CSRF token with the widget:
+`headers={{ "X-CSRFToken": csrftoken }}`. Keep the bucket private, and open screenshots
+through a view that checks staff access and redirects to a short-lived signed URL.
+
+Any other backend follows the same steps:
+1. check who is signed in;
+2. read the form;
+3. check the screenshot's first bytes;
+4. save it under a random name in private storage;
+5. save the row;
+6. answer 2xx.
+
 ## Setting up Slack by hand (no `init`)
 
 1. At https://api.slack.com/apps choose **Create New App**, then **From an app manifest**,
@@ -122,8 +181,10 @@ feedback." A 429 becomes "Too many messages…".
 ```
 
 It posts to `/api/feedback`. You can set `data-endpoint="https://..."`,
-`data-label="Report a bug"`, `data-title="..."`, `data-position="bottom-left"` and
-`data-ask-email`. Add `data-manual` to call `FeedbackWidget.mount({...})` yourself.
+`data-label="Report a bug"`, `data-title="..."`, `data-position="bottom-left"`,
+`data-ask-email`, `data-ask-name`, `data-types="Bug,Idea"` (empty hides them),
+`data-private-selector=".pii"` and `data-credentials="include"`. Add `data-manual` to call
+`FeedbackWidget.mount({...})` yourself.
 
 **ES module**:
 
@@ -186,6 +247,10 @@ question, or New feedback), the note, who sent it (name and email) and the page.
 screen size, browser and `extra` follow in small print, and the screenshot is attached.
 If Slack refuses the layout, the same details are posted as plain text.
 
+Steps run in this order: `check` → `saveScreenshot` → `onFeedback` → `saveFeedback` →
+Slack. If any step before Slack throws, nothing after it runs and the visitor is asked to
+try again.
+
 What the server checks:
 - the message is required and has a maximum length;
 - the email must look valid;
@@ -194,7 +259,9 @@ What the server checks:
 - size and rate limits apply;
 - visitor text is escaped, so nobody can `@channel` your team or hide links.
 
-When Slack fails, the visitor sees a generic error and the details go to your server log.
+When Slack fails, the details go to your server log. If the feedback was already saved
+(`saveFeedback` or `onFeedback`), the visitor is told it was sent, so they don't send it
+twice. With Slack alone, they see a generic error and can try again.
 
 The rate limit lives in memory. On serverless hosts with many instances, put your own
 limiter in front if you need a strict one.
@@ -226,7 +293,15 @@ export const POST = createFeedbackHandler({ saveScreenshot: s3Screenshots() });
 
 - **Credentials** come from the AWS SDK's usual sources: `AWS_ACCESS_KEY_ID` and
   `AWS_SECRET_ACCESS_KEY`, or an EC2, ECS or Lambda role. They stay on your server. The
-  only permission needed is `s3:PutObject` on the prefix.
+  only permission needed is `s3:PutObject` on the prefix, for example an IAM user with:
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      { "Effect": "Allow", "Action": "s3:PutObject", "Resource": "arn:aws:s3:::my-bucket/feedback/*" }
+    ]
+  }
+  ```
 - **Objects stay private** (no public ACL), so keep the bucket private too. Each one is
   saved as `feedback/<year>/<month>/<random id>.png`.
 - **The Slack message shows where it went** on a "Saved at" line. Use `publicUrl` to get a
@@ -234,9 +309,12 @@ export const POST = createFeedbackHandler({ saveScreenshot: s3Screenshots() });
 - **If the upload fails**, the visitor is asked to try again and nothing is posted to Slack.
 - **Somewhere else:** `saveScreenshot` is just a function,
   `(screenshot, feedback) => location`. Pass your own to use other storage.
+- **Size on serverless hosts:** Vercel cuts request bodies at about 4.5 MB. A screenshot
+  of one screen is usually well under 1 MB, and snipping makes it smaller. Lower
+  `maxScreenshotBytes` to match your host if you need a clear error.
 - **Apps with their own backend** that already stores uploads (for example Django with
-  S3) don't need this. Use `onFeedback` to forward the feedback to your API instead, so the
-  file lives next to its record.
+  S3) don't need this. Point the widget straight at it
+  ([Your own backend](#your-own-backend-any-language)), so the file lives next to its record.
 
 ## Keeping feedback in Postgres
 
