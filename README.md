@@ -26,7 +26,13 @@ npx @saugat2002/feedback-widget init
 does the rest:
 - the bot joins the channel;
 - `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID` go into `.env.local`, which is kept out of git;
-- it adds `app/api/feedback/route.ts`.
+- it asks whether to keep screenshots in your S3 bucket, and, when the project uses
+  Postgres, MySQL or MongoDB, whether to save each feedback there too;
+- it adds `app/api/feedback/route.ts` with what you chose, and tells you which settings
+  and packages are still missing.
+
+Not on Next.js? `init` sees Express, Fastify, Koa, NestJS or Hono in your `package.json`,
+writes `feedback.ts` (or `.js`) and prints the one line to add to your server.
 
 Then put the widget in your layout:
 
@@ -53,21 +59,45 @@ private: anything in the browser can be read by every visitor.
 
 That server can be this package's handler (below) or [your own backend](#your-own-backend-any-language).
 
-## Other servers
+## Other Node servers
 
-`init` writes the env file for any project. For servers other than Next.js, add the route
-yourself.
-
-**Express** (mount it before any body parser):
+`init` writes this file for you. By hand, it's one line per framework:
 
 ```ts
-import { createFeedbackHandler, toNodeHandler } from "@saugat2002/feedback-widget/server";
+import {
+  createFeedbackHandler,
+  fastifyFeedback,
+  toKoaMiddleware,
+  toNodeHandler,
+} from "@saugat2002/feedback-widget/server";
 
-app.post("/api/feedback", toNodeHandler(createFeedbackHandler()));
+const handler = createFeedbackHandler(); // options: see "Server options"
+
+// Express (also node:http): mount it before any body parser that reads multipart
+app.post("/api/feedback", toNodeHandler(handler));
+
+// Fastify: a plugin with the route; its multipart parser stays inside the plugin
+app.register(fastifyFeedback(handler)); // or fastifyFeedback(handler, "/feedback")
+
+// Koa
+router.post("/api/feedback", toKoaMiddleware(handler));
+
+// Hono, Bun, Deno, Cloudflare Workers: it takes a Request and returns a Response
+app.post("/api/feedback", (c) => handler(c.req.raw));
 ```
 
-**Hono, Bun, Deno, Cloudflare Workers**: `createFeedbackHandler()` returns a
-`(Request) => Promise<Response>`. Pass it the request.
+**NestJS** (Express adapter), in a controller:
+
+```ts
+const feedback = toNodeHandler(createFeedbackHandler());
+
+@Post("api/feedback")
+send(@Req() req: Request, @Res() res: Response) {
+  return feedback(req, res);
+}
+```
+
+Load your `.env` in the server (`node --env-file=.env`, or `dotenv`).
 
 By default it reads `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID`. You can also pass them yourself:
 `createFeedbackHandler({ slack: { token, channel } })`.
@@ -316,7 +346,12 @@ export const POST = createFeedbackHandler({ saveScreenshot: s3Screenshots() });
   S3) don't need this. Point the widget straight at it
   ([Your own backend](#your-own-backend-any-language)), so the file lives next to its record.
 
-## Keeping feedback in Postgres
+## Keeping feedback in a database
+
+Postgres, MySQL and MongoDB are built in; each feedback becomes one JSON row or document.
+For anything else, see the end of this section.
+
+### Postgres
 
 Each feedback becomes one JSON row:
 
@@ -350,8 +385,59 @@ export const POST = createFeedbackHandler({
 - **Your own sign-in:** `check` runs before anything is stored. Throw
   `new FeedbackError("Please sign in.", 401)` to refuse a sender, or set `feedback.email`
   from your session.
-- **Other databases or your own API:** `feedbackJson(feedback)` gives the same JSON, and
-  `saveFeedback` can be any function.
+### MySQL or MariaDB
+
+```bash
+npm install mysql2
+```
+
+```ts
+import { mysqlFeedback } from "@saugat2002/feedback-widget/mysql";
+
+createFeedbackHandler({ saveFeedback: mysqlFeedback() }); // FEEDBACK_DATABASE_URL, else DATABASE_URL
+```
+
+- The URL looks like `mysql://user:password@host:3306/dbname`. Needs MySQL 5.7.8+ or
+  MariaDB 10.2+ (JSON columns).
+- **The table** `feedback_widget` (`id`, `created_at`, `data json`) is made on first use, as
+  with Postgres; `table` and `createTable: false` work the same.
+- **TLS or other connection settings:** make your own pool and pass it:
+  `mysqlFeedback({ pool: mysql.createPool({ uri, ssl: {...} }) })`.
+- **To read it:**
+  ```sql
+  select id, created_at, data->>'$.message', data->>'$.type' from feedback_widget order by id desc;
+  ```
+
+### MongoDB
+
+```bash
+npm install mongodb
+```
+
+```ts
+import { mongoFeedback } from "@saugat2002/feedback-widget/mongodb";
+
+createFeedbackHandler({ saveFeedback: mongoFeedback() }); // FEEDBACK_MONGODB_URL, else MONGODB_URI
+```
+
+- Each feedback is one document in the `feedback` collection (`collection` changes it), in
+  the database named in the URL (`database` changes it), with a `createdAt` date.
+- Already connected (for example through Mongoose)? Pass your client:
+  `mongoFeedback({ client: mongoose.connection.getClient() })`.
+
+### Any other database
+
+`saveFeedback` is just a function, and `feedbackJson(feedback)` gives the same JSON:
+
+```ts
+import { feedbackJson } from "@saugat2002/feedback-widget/server";
+
+createFeedbackHandler({
+  saveFeedback: async (feedback) => {
+    await db.feedback.create({ data: feedbackJson(feedback) }); // e.g. Prisma, Drizzle, SQLite
+  },
+});
+```
 
 ## Privacy
 

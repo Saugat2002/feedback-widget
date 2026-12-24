@@ -91,7 +91,7 @@ describe("npx @saugat2002/feedback-widget init", () => {
       fetch: w.fetch,
       openBrowser: w.openBrowser,
       log: (l) => lines.push(l),
-      confirm: async (q) => (asked.push(q), true),
+      confirm: async (q) => (asked.push(q), q.startsWith("Send a test")),
     });
 
     const auth = new URL(w.authorizeUrl());
@@ -115,7 +115,10 @@ describe("npx @saugat2002/feedback-widget init", () => {
     expect(exchange.body).toEqual({ code: "code-123", redirect_uri: `${RELAY}/callback` });
     expect(w.slackCalls.map((c) => c.method)).toEqual(["oauth.v2.access", "conversations.join", "chat.postMessage"]);
     expect(w.slackCalls[1]).toMatchObject({ auth: "Bearer xoxb-new", body: { channel: "CFEED" } });
-    expect(asked).toEqual(["Send a test message to #feedback?"]);
+    expect(asked).toEqual([
+      "Also keep screenshots in your own S3 bucket (or R2, MinIO)?",
+      "Send a test message to #feedback?",
+    ]); // no database question: the project has no database driver
     expect(lines.join("\n")).not.toContain("xoxb-new"); // the token is never printed
   });
 
@@ -135,7 +138,102 @@ describe("npx @saugat2002/feedback-widget init", () => {
     expect(w.slackCalls.map((c) => c.method)).toEqual(["oauth.v2.access", "conversations.join", "auth.test"]);
     expect(await readFile(join(cwd, ".env"), "utf8")).toBe("SLACK_BOT_TOKEN=xoxb-new\nSLACK_CHANNEL_ID=CFEED\n");
     expect(lines.join("\n")).toContain("/invite @feedback");
-    expect(lines.join("\n")).toMatch(/toNodeHandler\(createFeedbackHandler\(\)\)/);
+    // A CommonJS JavaScript project: an .mjs file, since the package is ES modules only.
+    expect(await readFile(join(cwd, "feedback.mjs"), "utf8")).toContain(
+      "export const feedback = toNodeHandler(createFeedbackHandler());",
+    );
+    expect(lines.join("\n")).toContain('import { feedback } from "./feedback.mjs";\n  app.post("/api/feedback", feedback);');
+  });
+
+  it("asks about S3 and the project's database, and writes them into the Next.js route", async () => {
+    const cwd = await project({
+      "package.json": JSON.stringify({ dependencies: { next: "16.0.0", pg: "8" } }),
+      "tsconfig.json": "{}",
+      "src/app/page.tsx": "",
+      ".env.local": "DATABASE_URL=postgres://x\n",
+    });
+    const w = world();
+    const lines: string[] = [];
+    const asked: string[] = [];
+    const result = await init({
+      cwd,
+      clientId: "1",
+      relayUrl: RELAY,
+      fetch: w.fetch,
+      openBrowser: w.openBrowser,
+      log: (l) => lines.push(l),
+      confirm: async (q) => (asked.push(q), !q.startsWith("Send a test")),
+    });
+    expect(asked).toEqual([
+      "Also keep screenshots in your own S3 bucket (or R2, MinIO)?",
+      "Also save each feedback in your Postgres database?",
+      "Send a test message to #feedback?",
+    ]);
+    expect(result.routeFile).toBe(join(cwd, "src/app/api/feedback/route.ts"));
+    expect(await readFile(result.routeFile!, "utf8")).toBe(
+      'import { createFeedbackHandler } from "@saugat2002/feedback-widget/server";\n' +
+        'import { s3Screenshots } from "@saugat2002/feedback-widget/s3";\n' +
+        'import { postgresFeedback } from "@saugat2002/feedback-widget/postgres";\n\n' +
+        "// Slack: SLACK_BOT_TOKEN and SLACK_CHANNEL_ID. Options: see the package README.\n" +
+        "export const POST = createFeedbackHandler({\n" +
+        "  saveScreenshot: s3Screenshots(), // FEEDBACK_S3_BUCKET, AWS_REGION, AWS keys\n" +
+        "  saveFeedback: postgresFeedback(), // DATABASE_URL\n" +
+        "});\n",
+    );
+    // DATABASE_URL is already there; the S3 settings are left as comments to fill in.
+    expect(await readFile(join(cwd, ".env.local"), "utf8")).toBe(
+      "DATABASE_URL=postgres://x\nSLACK_BOT_TOKEN=xoxb-new\nSLACK_CHANNEL_ID=CFEED\n" +
+        "# FEEDBACK_S3_BUCKET=my-bucket\n# AWS_REGION=us-east-1\n# AWS_ACCESS_KEY_ID=\n# AWS_SECRET_ACCESS_KEY=\n",
+    );
+    const out = lines.join("\n");
+    expect(out).toContain("Fill in FEEDBACK_S3_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY in .env.local");
+    expect(out).toContain("npm install @aws-sdk/client-s3"); // pg is installed already
+    expect(out).not.toMatch(/install @aws-sdk\/client-s3 pg/);
+  });
+
+  it("writes a Fastify file with MongoDB, for the project's package manager", async () => {
+    const cwd = await project({
+      "package.json": JSON.stringify({ type: "module", dependencies: { fastify: "5", mongoose: "8" } }),
+      "tsconfig.json": "{}",
+      "src/index.ts": "",
+      "pnpm-lock.yaml": "",
+    });
+    const w = world();
+    const lines: string[] = [];
+    await init({
+      cwd,
+      clientId: "1",
+      relayUrl: RELAY,
+      fetch: w.fetch,
+      openBrowser: w.openBrowser,
+      log: (l) => lines.push(l),
+      confirm: async (q) => q.includes("database"),
+    });
+    expect(await readFile(join(cwd, "src/feedback.ts"), "utf8")).toContain(
+      'import { createFeedbackHandler, fastifyFeedback } from "@saugat2002/feedback-widget/server";\n' +
+        'import { mongoFeedback } from "@saugat2002/feedback-widget/mongodb";',
+    );
+    expect(await readFile(join(cwd, "src/feedback.ts"), "utf8")).toContain(
+      "export const feedback = fastifyFeedback(createFeedbackHandler({\n  saveFeedback: mongoFeedback(), // MONGODB_URI\n}));",
+    );
+    expect(await readFile(join(cwd, ".env"), "utf8")).toContain("# MONGODB_URI=mongodb://localhost:27017/myapp\n");
+    const out = lines.join("\n");
+    expect(out).toContain("pnpm add mongodb"); // mongoose alone isn't the driver the saver imports
+    expect(out).toContain('import { feedback } from "./feedback.js";\n  app.register(feedback);');
+  });
+
+  it("never overwrites a file that's already there", async () => {
+    const cwd = await project({
+      "package.json": JSON.stringify({ type: "module", dependencies: { koa: "3" } }),
+      "feedback.js": "// mine\n",
+    });
+    const w = world();
+    const lines: string[] = [];
+    const result = await init({ cwd, clientId: "1", relayUrl: RELAY, fetch: w.fetch, openBrowser: w.openBrowser, log: (l) => lines.push(l) });
+    expect(result.routeFile).toBeNull();
+    expect(await readFile(join(cwd, "feedback.js"), "utf8")).toBe("// mine\n");
+    expect(lines.join("\n")).toContain("feedback.js already exists; left it as it is.");
+    expect(lines.join("\n")).toContain('router.post("/api/feedback", feedback);');
   });
 
   it("stops cleanly when the user cancels on Slack", async () => {

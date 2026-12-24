@@ -50,6 +50,14 @@
       "types": "./dist/postgres.d.ts",
       "import": "./dist/postgres.js"
     },
+    "./mysql": {
+      "types": "./dist/mysql.d.ts",
+      "import": "./dist/mysql.js"
+    },
+    "./mongodb": {
+      "types": "./dist/mongodb.d.ts",
+      "import": "./dist/mongodb.js"
+    },
     "./next": {
       "types": "./dist/next.d.ts",
       "import": "./dist/next.js"
@@ -74,8 +82,10 @@
   },
   "peerDependencies": {
     "@aws-sdk/client-s3": ">=3",
+    "pg": ">=8",
     "react": ">=18",
-    "pg": ">=8"
+    "mysql2": ">=3",
+    "mongodb": ">=5"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -86,6 +96,12 @@
     },
     "pg": {
       "optional": true
+    },
+    "mysql2": {
+      "optional": true
+    },
+    "mongodb": {
+      "optional": true
     }
   },
   "dependencies": {
@@ -93,11 +109,18 @@
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1196.0",
+    "@types/express": "^5.0.6",
+    "@types/koa": "^3.0.6",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "fastify": "^5.12.10",
+    "koa": "^3.3.1",
+    "mongodb": "^8.0.0",
+    "mysql2": "^3.27.0",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

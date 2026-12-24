@@ -443,3 +443,47 @@ export function toNodeHandler(handler: (request: Request) => Promise<Response>) 
     res.end(Buffer.from(await response.arrayBuffer()));
   };
 }
+
+/** For Koa: `router.post("/api/feedback", toKoaMiddleware(createFeedbackHandler()))`.
+ * Mount it before any body parser that reads multipart. */
+export function toKoaMiddleware(handler: (request: Request) => Promise<Response>) {
+  const node = toNodeHandler(handler);
+  return async (ctx: {
+    req: import("node:http").IncomingMessage;
+    res: import("node:http").ServerResponse;
+    respond?: boolean;
+  }): Promise<void> => {
+    ctx.respond = false; // the handler writes the response itself
+    await node(ctx.req, ctx.res);
+  };
+}
+
+type FastifyLike = {
+  addContentTypeParser(type: string, parser: (req: unknown, payload: unknown, done: (err: null) => void) => void): void;
+  route(options: {
+    method: string[];
+    url: string;
+    handler: (
+      request: { raw: import("node:http").IncomingMessage },
+      reply: { raw: import("node:http").ServerResponse; hijack(): void },
+    ) => Promise<void>;
+  }): void;
+};
+
+/** For Fastify: `app.register(fastifyFeedback(createFeedbackHandler()))`. A plugin with the
+ * route at `path`; its multipart parser stays inside the plugin, so your other routes keep theirs. */
+export function fastifyFeedback(handler: (request: Request) => Promise<Response>, path = "/api/feedback") {
+  const node = toNodeHandler(handler);
+  return async (app: FastifyLike): Promise<void> => {
+    // Leave the body unread: the handler reads the form from the raw request.
+    app.addContentTypeParser("multipart/form-data", (_req, _payload, done) => done(null));
+    app.route({
+      method: ["POST", "OPTIONS"],
+      url: path,
+      handler: async (request, reply) => {
+        reply.hijack();
+        await node(request.raw, reply.raw);
+      },
+    });
+  };
+}
