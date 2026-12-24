@@ -4,7 +4,7 @@
 
 import { editScreenshot } from "./editor";
 import { STYLES } from "./styles";
-import { errorText } from "./errors";
+import { failureText, sendFeedback, type SubmitFeedback } from "./transport";
 import { privateRegions, type Rect } from "./geometry";
 import { feedbackTypes } from "./options";
 
@@ -36,6 +36,9 @@ export class FeedbackWidgetElement extends Base {
   extra: Record<string, unknown> | null = null;
   /** Added to the POST, e.g. an auth header for your endpoint. */
   headers: Record<string, string> = {};
+  /** Sends the form your own way instead of the POST to `endpoint` (which, with `headers`
+   * and `credentials`, is then unused). Resolve when sent; throw to show an error. */
+  onSubmit: SubmitFeedback | null = null;
 
   #root!: ShadowRoot;
   #shot: Blob | null = null;
@@ -289,7 +292,7 @@ export class FeedbackWidgetElement extends Base {
       this.#error("Write a few words first.");
       return;
     }
-    if (!this.endpoint) {
+    if (!this.onSubmit && !this.endpoint) {
       this.#error("This widget has no endpoint set.");
       return;
     }
@@ -316,13 +319,7 @@ export class FeedbackWidgetElement extends Base {
     submit.textContent = "Sending…";
     this.#error(null);
     try {
-      const res = await fetch(this.endpoint, {
-        method: "POST",
-        body,
-        headers: this.headers,
-        credentials: this.credentials,
-      });
-      if (!res.ok) throw new Error(errorText(await res.json().catch(() => null), res.status));
+      await sendFeedback(body, this);
       const detail: FeedbackSentDetail = { message, screenshot: !!this.#shot };
       form.reset();
       this.#setShot(null);
@@ -330,7 +327,7 @@ export class FeedbackWidgetElement extends Base {
       this.#toast("Thanks! Your feedback was sent.");
       this.dispatchEvent(new CustomEvent("feedback-sent", { detail, bubbles: true, composed: true }));
     } catch (err) {
-      this.#error(err instanceof Error ? err.message : "Couldn't send. Please try again.");
+      this.#error(failureText(err));
       this.dispatchEvent(new CustomEvent("feedback-error", { detail: err, bubbles: true, composed: true }));
     } finally {
       this.#busy = false;

@@ -138,6 +138,22 @@ The widget sends `POST <endpoint>` as `multipart/form-data`:
 shape). A 401 or 403 that only says "not signed in" becomes "Please sign in to send
 feedback." A 429 becomes "Too many messages…".
 
+**Sending it your own way (`onSubmit`):** if your app already has an API client (one that
+refreshes an expired sign-in, adds a tenant header or a base URL), hand the form to it
+instead of the widget's own POST. The widget builds the same `FormData` (the fields above)
+and calls your function; `endpoint`, `headers` and `credentials` are then not used:
+
+```tsx
+<FeedbackWidget onSubmit={(form) => api("/api/feedback", { method: "POST", body: form })} />
+```
+
+Resolve when it was sent: the widget closes and says thanks. Throw to fail: the form stays
+open with what the user typed, and shows your error's message. An error with a numeric
+`status` (most API clients' errors) is read like a server answer, so a 401 says "Please sign
+in to send feedback." `onSent` and `onError` (`feedback-sent`, `feedback-error`) fire as
+usual, with your own error in `onError`. On a plain page, use `data-manual` and
+`FeedbackWidget.mount({ onSubmit })`.
+
 **Another domain:** with `credentials: "include"`, your API must answer CORS with
 `Access-Control-Allow-Origin: <your site>` (not `*`) and
 `Access-Control-Allow-Credentials: true`.
@@ -251,6 +267,7 @@ or the element directly, after `import "@saugat2002/feedback-widget"`:
 | `extra` | `el.extra = {...}` | Sent with each message, shown in Slack (user id, app version, …). |
 | `headers` | `el.headers = {...}` | Added to the POST, e.g. an auth header. |
 | `credentials` | `credentials` | `same-origin` (default), or `include` to send cookies to a backend on another domain. |
+| `onSubmit` | `el.onSubmit = fn` | Sends the form your own way instead of the POST to `endpoint`: `(form: FormData) => Promise`. See [Sending it your own way](#your-own-backend-any-language). |
 
 Events: `feedback-sent` (`detail: { message, screenshot }`) and `feedback-error`.
 Methods: `el.open()`, `el.close()`.

@@ -1,9 +1,11 @@
 /** The widget for any site: `import "@saugat2002/feedback-widget"` defines `<feedback-widget>`. */
 
+import type { SubmitFeedback } from "./transport";
 import { FeedbackWidgetElement } from "./widget";
 
 export { FeedbackWidgetElement };
 export type { FeedbackFields, FeedbackSentDetail } from "./widget";
+export type { SubmitFeedback } from "./transport";
 
 export type WidgetOptions = {
   /** Where the feedback is POSTed: your server route using `@saugat2002/feedback-widget/server`.
@@ -30,6 +32,9 @@ export type WidgetOptions = {
   headers?: Record<string, string>;
   /** "include" sends cookies to a backend on another domain. Default "same-origin". */
   credentials?: RequestCredentials;
+  /** Send the form your own way (e.g. your API client, with its sign-in refresh) instead of
+   * the POST to `endpoint`. Resolve when sent; throw to show an error. */
+  onSubmit?: SubmitFeedback;
 };
 
 /** Defines `<feedback-widget>` (once). Done on import; call it again after a reset. */
@@ -54,6 +59,7 @@ export function mount(options: WidgetOptions = {}, parent: HTMLElement = documen
   if (options.credentials) el.setAttribute("credentials", options.credentials);
   if (options.extra) el.extra = options.extra;
   if (options.headers) el.headers = options.headers;
+  if (options.onSubmit) el.onSubmit = options.onSubmit;
   parent.appendChild(el);
   return el;
 }

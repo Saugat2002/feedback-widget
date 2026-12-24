@@ -1,6 +1,6 @@
 {
   "name": "@saugat2002/feedback-widget",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A feedback button for any website: the user writes a note, snips and draws on a screenshot of the page, and it lands in your Slack channel.",
   "license": "MIT",
   "type": "module",

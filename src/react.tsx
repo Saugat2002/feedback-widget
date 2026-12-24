@@ -22,6 +22,7 @@ export function FeedbackWidget({
   extra,
   headers,
   credentials,
+  onSubmit,
   onSent,
   onError,
 }: FeedbackWidgetProps) {
@@ -39,11 +40,12 @@ export function FeedbackWidget({
       if (!live || !el) return;
       el.extra = extra ?? null;
       el.headers = headers ?? {};
+      el.onSubmit = onSubmit ?? null;
     });
     return () => {
       live = false;
     };
-  }, [extra, headers]);
+  }, [extra, headers, onSubmit]);
 
   useEffect(() => {
     const el = ref.current;
