@@ -20,7 +20,7 @@
     "postgres"
   ],
   "bin": {
-    "feedback-widget": "./dist/cli.js"
+    "feedback-widget": "dist/cli.js"
   },
   "files": [
     "dist"
