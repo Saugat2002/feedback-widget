@@ -117,6 +117,38 @@ Pass them to `as_view(...)`, or set them on a subclass. `feedback_view(**options
 | `max_screenshot_bytes` | 5 MB | Bigger screenshots get a 413. |
 | `slack_text` | `slack_text` | Your own Slack text. It also turns the default layout off. |
 | `slack_blocks` | `slack_blocks` | Your own Block Kit layout, or `False` for plain text. |
+| `authenticate` | Django login | `"drf"`: REST framework's `DEFAULT_AUTHENTICATION_CLASSES` (JWT, tokens), see below. Or `authenticate(request) -> user or None`. |
+| `slack_in_background` | `False` | Post to Slack from a background task after the save commits (Django 6+ `django.tasks`), see below. |
+| `link` | the admin page | `link(saved, feedback) -> url`: a button in Slack. By default, when `save` returns a model instance and `FEEDBACK_ADMIN_URL` is set (your API's origin, e.g. `https://api.example.com`), its Django admin page. |
+| `link_text` | `"Open in admin"` | The button's text. |
+
+### Signing in with REST framework (JWT, tokens)
+
+If your API signs users in through Django REST framework (for example JWT cookies) rather
+than Django's own login, let its authentication classes decide:
+
+```python
+path("api/feedback", FeedbackView.as_view(save=save_feedback, authenticate="drf"))
+```
+
+Their refusals answer as they would in a DRF view (a bad token is 401, a missing header your
+class requires is 403), and they handle CSRF, so the widget doesn't need Django's CSRF
+token. Send whatever header your classes expect with the widget's `headers`.
+
+### Posting to Slack in the background
+
+```python
+FeedbackView.as_view(save=save_feedback, slack_in_background=True)
+```
+
+The request saves the feedback and answers at once. When the transaction commits, a
+`django.tasks` task (`feedback_widget.django_tasks.post_feedback_to_slack`) posts it, on
+whatever `TASKS` backend you run (Celery, a database queue…). The task:
+- reads `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID` from settings, so the token is never put in
+  the queue;
+- attaches the screenshot from Django storage;
+- uses the default layout and the `link` button;
+- logs a Slack failure without retrying (the feedback is already saved).
 
 If there's no Slack and no `save`, the endpoint answers 503 and logs why.
 

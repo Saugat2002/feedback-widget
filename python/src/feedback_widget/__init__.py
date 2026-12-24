@@ -13,6 +13,7 @@ from .core import (
     SlackTarget,
     apply_sender,
     escape_slack,
+    feedback_from_json,
     feedback_json,
     image_type,
     parse_feedback,
@@ -23,7 +24,7 @@ from .core import (
     slack_text,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Feedback",
@@ -34,6 +35,7 @@ __all__ = [
     "SlackTarget",
     "apply_sender",
     "escape_slack",
+    "feedback_from_json",
     "feedback_json",
     "image_type",
     "parse_feedback",

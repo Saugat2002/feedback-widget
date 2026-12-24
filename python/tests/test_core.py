@@ -1,4 +1,5 @@
 import io
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -260,3 +261,35 @@ def test_rate_limit():
         True,
         False,
     ]
+
+
+def test_feedback_round_trips_through_json_for_a_background_job():
+    from feedback_widget.core import feedback_from_json
+
+    f = parse_feedback(
+        {"message": "hi", "type": "Bug", "page": "https://a.test/x", "extra": '{"v":1}'},
+        {"screenshot": PNG},
+    )
+    f.screenshot_url = "feedback/2026/12/a.png"
+    f.link, f.link_text = "https://api.test/admin/x/1/change/", "Open in admin"
+    data = {**f.as_json(), "link": f.link, "linkText": f.link_text}
+    back = feedback_from_json(json.loads(json.dumps(data)), PNG)
+    assert (back.message, back.type, back.page, back.extra) == (
+        "hi",
+        "Bug",
+        "https://a.test/x",
+        {"v": 1},
+    )
+    assert back.screenshot is not None and back.screenshot.type == "image/png"
+    assert back.received_at == f.received_at.replace(
+        microsecond=f.received_at.microsecond // 1000 * 1000
+    )
+    assert slack_blocks(back)[-1]["elements"][0]["url"] == f.link
+
+
+def test_only_plain_web_links_become_buttons():
+    f = parse_feedback({"message": "hi"}, {})
+    for bad in ["javascript:alert(1)", "https://a.test/|<!channel>", "ftp://x"]:
+        f.link = bad
+        assert "actions" not in json.dumps(slack_blocks(f))
+        assert bad not in slack_text(f)

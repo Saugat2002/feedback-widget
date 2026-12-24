@@ -68,6 +68,13 @@ class Feedback:
     #: Where the screenshot was saved (a storage name, a link or an s3:// location).
     screenshot_url: str | None = None
     received_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    #: A link for the team, e.g. to the saved row in your admin; shown as a button in Slack.
+    link: str | None = None
+    link_text: str = "Open"
+
+    def as_json(self) -> dict[str, Any]:
+        """The same as `feedback_json(self)`."""
+        return feedback_json(self)
 
 
 @dataclass
@@ -183,6 +190,43 @@ def feedback_json(f: Feedback) -> dict[str, Any]:
     }
 
 
+def feedback_from_json(data: Mapping[str, Any], screenshot: bytes | None = None) -> Feedback:
+    """Back from `feedback_json` (plus `link`/`linkText`), e.g. in a background job.
+    Pass the screenshot's bytes to attach it again; its type comes from the bytes."""
+    shot = None
+    if screenshot:
+        kind = image_type(screenshot[:16])
+        shot = Screenshot(screenshot, kind) if kind else None
+    received = data.get("receivedAt")
+    return Feedback(
+        message=data.get("message") or "",
+        type=data.get("type"),
+        name=data.get("name"),
+        email=data.get("email"),
+        page=data.get("page") or "",
+        title=data.get("title") or "",
+        user_agent=data.get("userAgent") or "",
+        viewport=data.get("viewport") or "",
+        extra=data.get("extra"),
+        screenshot=shot,
+        screenshot_url=data.get("screenshotUrl"),
+        received_at=(
+            datetime.fromisoformat(received.replace("Z", "+00:00"))
+            if received
+            else datetime.now(timezone.utc)
+        ),
+        link=data.get("link"),
+        link_text=data.get("linkText") or "Open",
+    )
+
+
+def _safe_link(url: str | None) -> str | None:
+    """Only plain http(s) links, so a link can't break out of Slack's <url|text> syntax."""
+    if url and re.fullmatch(r"https?://[^\s<>|]+", url):
+        return url
+    return None
+
+
 def _iso(when: datetime) -> str:
     when = when.astimezone(timezone.utc)
     return when.strftime("%Y-%m-%dT%H:%M:%S.") + f"{when.microsecond // 1000:03d}Z"
@@ -248,6 +292,7 @@ def slack_text(f: Feedback) -> str:
         f.user_agent and f"*Browser:* {escape_slack(f.user_agent)}",
         f.extra and f"*Extra:* `{escape_slack(_json(f.extra))}`",
         f.screenshot_url and f"*Saved at:* {escape_slack(f.screenshot_url)}",
+        _safe_link(f.link) and f"<{f.link}|{escape_slack(f.link_text)}>",
     ]
     return "\n".join(line for line in lines if line)
 
@@ -286,6 +331,11 @@ def slack_blocks(f: Feedback) -> list[dict[str, Any]]:
     if any(small):
         blocks.append(
             {"type": "context", "elements": [{"type": "mrkdwn", "text": t} for t in small if t]}
+        )
+    if _safe_link(f.link):
+        button = {"type": "plain_text", "text": _clip(f.link_text, 75)}
+        blocks.append(
+            {"type": "actions", "elements": [{"type": "button", "text": button, "url": f.link}]}
         )
     return blocks
 

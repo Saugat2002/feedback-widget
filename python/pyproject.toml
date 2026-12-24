@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "feedback-widget"
-version = "0.1.0"
+version = "0.2.0"
 description = "Server side for the @saugat2002/feedback-widget screenshot feedback button: Django and FastAPI endpoints that save the feedback and post it to Slack."
 readme = "README.md"
 license = "MIT"
@@ -36,6 +36,7 @@ dev = [
     "fastapi>=0.100",
     "python-multipart>=0.0.7",
     "httpx>=0.27",
+    "djangorestframework>=3.15",
     "ruff>=0.6",
 ]
 

@@ -1,3 +1,4 @@
+import json
 import os
 
 import pytest
@@ -142,3 +143,77 @@ def test_csrf_still_enforced(user, fake_slack):
     c.cookies["csrftoken"] = token
     res = c.post("/saved", {"message": "hi"}, headers={"X-CSRFToken": token})
     assert res.status_code == 201
+
+
+# REST framework sign-in, admin links and background Slack (0.2.0) ---------------------
+
+
+def test_drf_sign_in_with_the_apps_own_header_check(user, fake_slack):
+    slack = fake_slack()
+    c = Client(enforce_csrf_checks=True)  # DRF decides; no Django CSRF token needed
+    assert c.post("/drf", {"message": "hi"}).status_code == 401
+    res = c.post("/drf", {"message": "hi"}, headers={"X-Test-User": "tina"})
+    assert res.status_code == 403
+    assert res.json() == {"error": "Missing X-Requested-With header."}
+    assert slack.calls == [] and django_urls.SAVED == []
+
+    res = c.post(
+        "/drf",
+        {"message": "hi", "name": "Someone Else", "screenshot": shot()},
+        headers={"X-Test-User": "tina", "X-Requested-With": "XMLHttpRequest"},
+    )
+    assert res.status_code == 201
+    feedback, username = django_urls.SAVED[0]
+    assert username == "tina"  # request.user is the DRF user inside `save`
+    assert (feedback.name, feedback.email) == ("Tina Teacher", "tina@school.org")
+
+
+def test_admin_link_button_from_the_saved_row(user, fake_slack, settings):
+    settings.FEEDBACK_ADMIN_URL = "https://api.test/"
+    slack = fake_slack()
+    headers = {"X-Test-User": "tina", "X-Requested-With": "XMLHttpRequest"}
+    assert Client().post("/drf", {"message": "hi"}, headers=headers).status_code == 201
+    from .testapp.models import Note
+
+    note = Note.objects.get()
+    blocks = slack.calls[0]["body"]["blocks"]
+    button = blocks[-1]["elements"][0]
+    assert button["url"] == f"https://api.test/admin/testapp/note/{note.pk}/change/"
+    assert button["text"]["text"] == "Open in admin"
+
+
+def test_no_link_without_the_setting(user, fake_slack):
+    slack = fake_slack()
+    headers = {"X-Test-User": "tina", "X-Requested-With": "XMLHttpRequest"}
+    assert Client().post("/drf", {"message": "hi"}, headers=headers).status_code == 201
+    assert "actions" not in json.dumps(slack.calls[0]["body"])
+
+
+def test_background_slack_waits_for_the_commit_and_attaches_the_stored_image(
+    client, fake_slack, settings, django_capture_on_commit_callbacks
+):
+    settings.SLACK_BOT_TOKEN = "xoxb-settings"
+    settings.SLACK_CHANNEL_ID = "C9"
+    settings.FEEDBACK_ADMIN_URL = "https://api.test"
+    slack = fake_slack()
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        res = client.post("/background", {"message": "later", "type": "Bug", "screenshot": shot()})
+    assert res.status_code == 201
+    assert slack.calls == []  # nothing in the request
+    for callback in callbacks:
+        callback()  # the commit: the ImmediateBackend runs the task now
+    assert slack.methods[0] == "files.getUploadURLExternal"
+    assert slack.methods[-1] == "files.completeUploadExternal"
+    upload = next(c for c in slack.calls if c["url"].startswith("https://files.slack.com/"))
+    assert PNG in upload["body"]  # the image read back from storage
+    text = json.dumps(slack.calls[-1]["body"])
+    assert "New bug" in text and "/admin/testapp/note/" in text
+
+
+def test_background_needs_slack_from_settings():
+    from django.core.exceptions import ImproperlyConfigured
+
+    from feedback_widget.django import FeedbackView
+
+    with pytest.raises(ImproperlyConfigured):
+        FeedbackView.as_view(slack_in_background=True, slack=django_urls.SLACK)
