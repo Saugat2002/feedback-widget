@@ -145,6 +145,10 @@ feedback." A 429 becomes "Too many messages…".
 **Who sent it:** take the sender from your own sign-in (session, token), not from the
 `name` and `email` fields, which anyone can type.
 
+**Python (Django, FastAPI):** the [`feedback-widget` package on PyPI](python/README.md)
+does all of this for you (`pip install "feedback-widget[django]"`, then
+`path("api/feedback", FeedbackView.as_view())`). The example below shows the steps by hand.
+
 **Example: Django** with [django-storages](https://django-storages.readthedocs.io/), so
 uploads go to your S3 bucket:
 
